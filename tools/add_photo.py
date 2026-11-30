@@ -24,7 +24,7 @@ IMPORT = ROOT / "import"
 API = "https://nova.astrometry.net/api"
 FIELDS = ["id", "title", "category", "subject", "planet", "designation", "date", "time_local", "timezone", "hint", "distance_ly",
           "object_type", "messier", "caldwell", "constellation", "location", "telescope", "camera", "lens", "focal_length_mm",
-          "f_number", "iso", "exposure_seconds", "sub_exposure_seconds", "frames", "mosaic", "filters", "software", "seeing",
+          "f_number", "iso", "total_integration_time", "sub_exposure_seconds", "frames", "mosaic", "filters", "software", "seeing",
           "direction", "story", "story_credit", "ra", "dec", "width_deg", "rotation", "flip"]
 # values calculated for Moon and planet photos (you can override any of them in the JSON file)
 CALC = ["datetime_utc", "phase", "illumination_percent", "moon_age_days", "moon_distance_km", "moon_angular_diameter_arcmin",
@@ -32,7 +32,7 @@ CALC = ["datetime_utc", "phase", "illumination_percent", "moon_age_days", "moon_
 CATEGORIES = {"deepsky": "deepsky", "deep sky": "deepsky", "deep-sky": "deepsky", "moon": "moon", "lunar": "moon",
               "planets": "planets", "planet": "planets", "planetary": "planets", "nightsky": "nightsky", "night sky": "nightsky",
               "night-sky": "nightsky", "startrails": "nightsky", "star trails": "nightsky", "star-trails": "nightsky"}
-NUMS = {"distance_ly": float, "exposure_seconds": float, "sub_exposure_seconds": float, "frames": int, "messier": int,
+NUMS = {"distance_ly": float, "total_integration_time": float, "sub_exposure_seconds": float, "frames": int, "messier": int,
         "caldwell": int, "ra": float, "dec": float, "width_deg": float, "rotation": float, "focal_length_mm": float,
         "f_number": float, "iso": int, "illumination_percent": float, "moon_age_days": float, "moon_distance_km": float,
         "moon_angular_diameter_arcmin": float, "planet_distance_au": float, "planet_distance_million_km": float,
@@ -75,9 +75,13 @@ def norm_category(c):
     return CATEGORIES[k]
 
 
+ALIASES = {"exposure_seconds": "total_integration_time"}   # the old name of the total exposure field still works
+
+
 def canon(k):
     """JSON keys may carry a note after ' - ' (for example 'date - YYYY-MM-DD'); only the part before it is the field name."""
-    return str(k).split(" - ")[0].strip().lower()
+    k = str(k).split(" - ")[0].strip().lower()
+    return ALIASES.get(k, k)
 
 
 def exif_info(img):
@@ -124,27 +128,40 @@ def _tpl(*rows):
 
 _STORY = (("story", "text shown under Wiki; write \\n\\n for a new paragraph", ""),
           ("story_credit", "small credit line under the text, if it is not your own", ""))
-_WHEN = (("date", "YYYY-MM-DD, the LOCAL date where you were; used for the calculations", ""),
-         ("time_local", "HH:MM:SS, 24-hour LOCAL clock time; used for the calculations", ""),
-         ("timezone", "IANA name such as America/New_York (best: handles daylight saving) or a UTC offset such as -05:00; used for the calculations", ""))
-_GEAR = (("location", "place name, for example Williamstown, MA (not used for the calculations)", ""),
-         ("telescope", "telescope or lens, free text", ""), ("camera", "free text", ""),
-         ("focal_length_mm", "millimetres (with a barlow or reducer, the effective focal length)", ""),
-         ("f_number", "number only: write 8 for f/8", ""), ("iso", "whole number", ""))
-_SHOTS = (("sub_exposure_seconds", "ONE frame, in seconds; for 1/500 s write 0.002", ""),
-          ("frames", "number of frames stacked, whole number", ""),
-          ("exposure_seconds", "TOTAL exposure in seconds; optional, it is calculated from frames x sub_exposure_seconds", ""))
+_X = "; can come from the JPEG's EXIF if you leave it empty"
+
+
+def _when(exif):
+    x = _X if exif else ""
+    return (("date", "YYYY-MM-DD, the LOCAL date where you were; used for the calculations" + x, ""),
+            ("time_local", "HH:MM:SS, 24-hour LOCAL clock time; used for the calculations" + x, ""),
+            ("timezone", "IANA name such as America/New_York (best: handles daylight saving) or a UTC offset such as -05:00; used for the calculations" + x, ""))
+
+
+def _gear(exif):
+    x = _X if exif else ""
+    return (("location", "place name, for example Williamstown, MA (not used for the calculations; GPS is never copied from the JPEG)", ""),
+            ("telescope", "telescope, free text", ""), ("camera", "free text" + x, ""), ("lens", "free text" + x, ""),
+            ("focal_length_mm", "millimetres (with a barlow or reducer, the effective focal length)" + x, ""),
+            ("f_number", "number only: write 8 for f/8" + x, ""), ("iso", "whole number" + x, ""))
+
+
+def _shots(exif):
+    return (("sub_exposure_seconds", "ONE frame, in seconds; for 1/500 s write 0.002" + (_X + " (the shutter speed, when frames is more than 1)" if exif else ""), ""),
+            ("frames", "number of frames stacked, whole number", ""),
+            ("total_integration_time", "TOTAL of all frames, in seconds; if left empty it is calculated from frames x sub_exposure_seconds"
+             + ("; for a single exposure it can come from EXIF (the shutter speed)" if exif else ""), ""))
 
 
 def template_for(category):
     if category == "moon":
-        return _tpl(("_read_me", "", "Moon photo. The phase, illumination, age, distance and supermoon flag are CALCULATED from date, time_local and timezone "
+        return _tpl(("_read_me", "", "Moon photo. The phase, illumination, age, distance, supermoon flag and constellation are CALCULATED from date, time_local and timezone "
                      "(they are the same wherever you stand, so location is not needed). Empty fields are ignored. To override a calculated value, add the key yourself "
-                     "(phase, illumination_percent, moon_age_days, moon_distance_km, moon_angular_diameter_arcmin, supermoon). Needs: pip install astronomy-engine. "
-                     "EXIF (camera, lens, ISO, aperture, shutter, time) is read from the JPEG when present and only fills fields you left empty."),
+                     "(phase, illumination_percent, moon_age_days, moon_distance_km, moon_angular_diameter_arcmin, supermoon, constellation). Needs: pip install astronomy-engine. "
+                     "Fields marked 'can come from the JPEG's EXIF' are filled in from the JPEG's camera data when it has it; they only fill fields you leave empty."),
                     ("title", "name shown on the site, for example Waxing gibbous over the lake", ""),
                     ("id", "optional unique name: letters, numbers and dashes", ""), ("category", "moon", "moon"),
-                    *_WHEN, *_GEAR, *_SHOTS, ("filters", "text or a list", ""), ("mosaic", "for example 2 x 2 panels", ""),
+                    *_when(True), *_gear(True), *_shots(True), ("filters", "text or a list", ""), ("mosaic", "for example 2 x 2 panels", ""),
                     ("software", "processing software", ""), *_STORY)
     if category == "planets":
         return _tpl(("_read_me", "", "Planet photo. The distance, apparent size, illuminated percent, magnitude and constellation are CALCULATED from planet, date, time_local and timezone "
@@ -152,21 +169,17 @@ def template_for(category):
                     ("title", "name shown on the site, for example Jupiter with Io", ""),
                     ("id", "optional unique name: letters, numbers and dashes", ""), ("category", "planets", "planets"),
                     ("planet", "Mercury, Venus, Mars, Jupiter, Saturn, Uranus or Neptune; used for the calculations", ""),
-                    *_WHEN, *_GEAR, *_SHOTS, ("filters", "for example RGB or IR-pass; text or a list", ""),
+                    *_when(False), *_gear(False), *_shots(False), ("filters", "for example RGB or IR-pass; text or a list", ""),
                     ("seeing", "free text, for example 3/5 or 1.8 arcsec", ""), ("software", "processing software", ""), *_STORY)
     if category == "nightsky":
-        return _tpl(("_read_me", "", "Night-sky photo, including star trails. EXIF (camera, lens, focal length, aperture, ISO, shutter speed and capture time) is read from the JPEG when "
-                     "present and only fills fields you left empty. For star trails made in StarStaX enter frames and sub_exposure_seconds; the total time is calculated unless you enter "
-                     "exposure_seconds. Nothing is calculated from the sky and the photo is not placed on the Cosmos map."),
+        return _tpl(("_read_me", "", "Night-sky photo, including star trails. Fields marked 'can come from the JPEG's EXIF' (capture date, time and time zone, camera, lens, focal length, "
+                     "aperture, ISO and shutter speed) are filled in from the JPEG's camera data when it has it (Lightroom and Photoshop usually keep it); they only fill fields you leave empty. "
+                     "If you give frames, the shutter speed from EXIF is taken as ONE frame. For star trails made in StarStaX enter frames and sub_exposure_seconds: the total time is calculated "
+                     "unless you enter total_integration_time. Nothing is calculated from the sky and the photo is not placed on the Cosmos map."),
                     ("title", "name shown on the site", ""), ("id", "optional unique name: letters, numbers and dashes", ""),
                     ("category", "nightsky", "nightsky"),
                     ("subject", "what it shows: Star trails, Milky Way, Meteors, Aurora, Constellations, Landscape or Other", ""),
-                    ("date", "YYYY-MM-DD, the LOCAL date where you were", ""), ("time_local", "HH:MM:SS, 24-hour local clock time when the exposure or sequence started", ""),
-                    ("timezone", "IANA name such as America/New_York, or a UTC offset such as -05:00", ""),
-                    ("location", "place name", ""), ("camera", "free text", ""), ("lens", "free text", ""),
-                    ("focal_length_mm", "millimetres", ""), ("f_number", "number only: write 2.8 for f/2.8", ""), ("iso", "whole number", ""),
-                    ("sub_exposure_seconds", "ONE frame, in seconds", ""), ("frames", "number of frames, whole number", ""),
-                    ("exposure_seconds", "TOTAL time in seconds; optional, it is calculated from frames x sub_exposure_seconds", ""),
+                    *_when(True), *tuple(r for r in _gear(True) if r[0] != "telescope"), *_shots(True),
                     ("direction", "where the camera pointed, free text, for example North toward Polaris", ""),
                     ("software", "for example StarStaX", ""), *_STORY)
     return _tpl(("_read_me", "", "Deep-sky photo. Position, size and rotation come from astrometry.net, and the object type and Messier/Caldwell numbers from the object catalog. "
@@ -175,8 +188,10 @@ def template_for(category):
                 ("id", "optional unique name: letters, numbers and dashes, for example m31-2025-10", ""), ("category", "deepsky", "deepsky"),
                 ("designation", "catalog name, for example M31 or NGC 7000", ""),
                 ("date", "YYYY-MM-DD, capture date", ""), ("distance_ly", "light years, plain number", ""),
-                ("location", "place name", ""), ("telescope", "telescope and camera, free text", ""), ("filters", "text or a list", ""),
-                ("exposure_seconds", "TOTAL exposure in seconds", ""), ("sub_exposure_seconds", "ONE frame, in seconds", ""),
+                ("location", "place name", ""), ("telescope", "telescope and camera, free text", ""),
+                ("software", "processing software, for example Seti Astro Suite", ""), ("filters", "text or a list", ""),
+                ("total_integration_time", "TOTAL of all frames, in seconds; if left empty it is calculated from frames x sub_exposure_seconds", ""),
+                ("sub_exposure_seconds", "ONE frame, in seconds", ""),
                 ("frames", "number of frames, whole number", ""), ("mosaic", "for example 2 x 2 panels", ""), *_STORY,
                 ("hint", "object name that speeds up solving, for example M31", ""),
                 ("object_type", "filled in automatically; type here to override", ""),
@@ -282,7 +297,7 @@ def add_other(image, m, category, max_size, log):
             if m.get("frames", 1) > 1:
                 m.setdefault("sub_exposure_seconds", ex["exposure"])
             else:
-                m.setdefault("exposure_seconds", ex["exposure"])
+                m.setdefault("total_integration_time", ex["exposure"])
         mine = skycalc.norm_date(m.get("date"))
         if "date" in ex and not mine:
             m["date"] = ex["date"]
@@ -290,8 +305,8 @@ def add_other(image, m, category, max_size, log):
             for k in ("time_local", "timezone"):
                 if k in ex:
                     m.setdefault(k, ex[k])
-    if "exposure_seconds" not in m and "sub_exposure_seconds" in m and "frames" in m:
-        m["exposure_seconds"] = m["sub_exposure_seconds"] * m["frames"]
+    if "total_integration_time" not in m and "sub_exposure_seconds" in m and "frames" in m:
+        m["total_integration_time"] = m["sub_exposure_seconds"] * m["frames"]
     iso_date = skycalc.norm_date(m.get("date"))
     if m.get("date") and not iso_date:
         log(f"  WARNING: could not read the date '{m['date']}'. Use YYYY-MM-DD.")
@@ -409,8 +424,8 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
         m.setdefault("object_type", TYPES.get(obj[1], "Other"))
         if obj[5]: m.setdefault("messier", obj[5])
         if obj[6]: m.setdefault("caldwell", obj[6])
-    if "exposure_seconds" not in m and "sub_exposure_seconds" in m and "frames" in m:
-        m["exposure_seconds"] = m["sub_exposure_seconds"] * m["frames"]
+    if "total_integration_time" not in m and "sub_exposure_seconds" in m and "frames" in m:
+        m["total_integration_time"] = m["sub_exposure_seconds"] * m["frames"]
     m["date"] = skycalc.norm_date(m.get("date")) or m.get("date") or exif_date(orig)   # always stored as YYYY-MM-DD
     (ROOT / "photos" / "thumbs").mkdir(parents=True, exist_ok=True)
     web.save(ROOT / "photos" / f"{pid}.jpg", quality=88, optimize=True, progressive=True)
@@ -462,6 +477,7 @@ def main():
     a.add_argument("--template", metavar="NAME", help="create import/NAME.json to fill in (with --category moon, planets or nightsky for those kinds)")
     a.add_argument("--list", action="store_true"); a.add_argument("--remove", metavar="ID")
     a.add_argument("--remove-samples", action="store_true", help="remove all sample photographs (ids starting with sample-)")
+    a.add_argument("--exposure-seconds", dest="total_integration_time", help=argparse.SUPPRESS)
     a.add_argument("--max-size", type=int, default=2400); a.add_argument("--push", action="store_true"); a.add_argument("--check", action="store_true", help="run the optional star check that looks for mirrored photos (needs numpy)"); a.add_argument("--no-check", action="store_true", help=argparse.SUPPRESS)
     a.add_argument("--mirror", choices=["ask", "flip", "decline", "skip"], default="ask", help="what to do with a photo the star check finds mirrored (used with --check; default: ask)")
     a.add_argument("--notes", help=argparse.SUPPRESS)

@@ -671,5 +671,31 @@
   "v": 1796087028,
   "image": "photos/moon24nov2026.jpg",
   "thumb": "photos/thumbs/moon24nov2026.jpg"
+ },
+ {
+  "id": "crescentdec26",
+  "title": "Crescent Nebula",
+  "category": "deepsky",
+  "designation": "NGC6888",
+  "date": "2026-12-03",
+  "distance_ly": 5000.0,
+  "object_type": "Emission nebula",
+  "caldwell": 27,
+  "location": "Irvington, NY",
+  "telescope": "Vaonis Vespera Pro",
+  "total_integration_time": 17180.0,
+  "sub_exposure_seconds": 10.0,
+  "frames": 1718,
+  "filters": "Vaonis Dual Band Filter",
+  "software": "Seti Astro Suite",
+  "story": "The Crescent Nebula (also known as NGC 6888, Caldwell 27, Sharpless 105) is an emission nebula in the constellation Cygnus, about 5000 light-years away from Earth. It was discovered by William Herschel in 1792. It is formed by the fast stellar wind from the Wolf-Rayet star WR 136 (HD 192163) colliding with and energizing the slower moving wind ejected by the star when it became a red giant around 250,000 years ago. The result of the collision is a shell and two shock waves, one moving outward and one moving inward. The inward moving shock wave heats the stellar wind to X-ray-emitting temperatures.",
+  "ra": 303.0342,
+  "dec": 38.3573,
+  "width_deg": 1.48,
+  "height_deg": 1.496,
+  "rotation": 16.82,
+  "v": 1796355649,
+  "image": "photos/crescentdec26.jpg",
+  "thumb": "photos/thumbs/crescentdec26.jpg"
  }
 ]

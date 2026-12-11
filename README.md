@@ -18,6 +18,7 @@ Folder map:
 3. Give the script the key, either way:
    - Save it as the only line of a text file named `tools/api_key.txt` (ignored by git, so it never goes to GitHub), or
    - Set the environment variable `ASTROMETRY_API_KEY`. Mac or Linux: `export ASTROMETRY_API_KEY=your_key`. Windows PowerShell: `setx ASTROMETRY_API_KEY "your_key"`, then open a new terminal.
+4. Optional: if nova.astrometry.net is slow or down, you can run your own astrometry.net server on a Raspberry Pi and choose it with `--server` (section 9: "Your own astrometry.net server").
 
 ## 2. Add photographs
 
@@ -126,6 +127,7 @@ Every field above can also be given on the command line, with `--` and dashes in
 | `--max-size 2400` | Longest side of the web copy in pixels (default 2400). |
 | `--check` | Also run the optional star check on each new photo, which looks for mirrored photos (needs numpy; see "Rotation, mirrored photos and the optional star check"). Off by default. |
 | `--mirror ask` (or `flip`, `decline`, `skip`) | Used with `--check`: what to do with a photo the star check finds mirrored. The default is to ask you. The other three answer in advance for a whole batch. |
+| `--server nova` (or `local`, `auto`, or an address) | Where to plate-solve. `nova` (the default) is nova.astrometry.net. `local` is your own server (section 9). `auto` tries your own server first and uses nova if it does not answer. An address such as `http://raspberrypi.local:10002` also works. You can also set the environment variable `ASTROMETRY_SERVER` to make your choice the default. |
 | `--push` | After the change, runs `git add -A`, `git commit` and `git push` (needs the setup in section 6). It does not pull first, so if GitHub rejects the push, follow Option 2 in "Publishing updates" (section 6). |
 
 ### Photo ids, editing and adding more photos of the same object
@@ -151,7 +153,7 @@ Every field above can also be given on the command line, with `--` and dashes in
 ```
 { "title": "Andromeda Galaxy", "designation": "M31", "id": "m31-wide-2026", "date": "2026-09-20" }
 ```
-Any short name made of letters, numbers and dashes works. A good habit is to give every photo an id from the start, such as the designation plus the year or a word that tells the photos apart. Both photos then appear in the gallery with the same title. On the sky, photos of the same object share one marker with a count until you zoom in, and clicking it lets you choose (see section 9). If you forget the id, the second photo silently replaces the first. Check with `--list` that you see both.
+Any short name made of letters, numbers and dashes works. A good habit is to give every photo an id from the start, such as the designation plus the year or a word that tells the photos apart. Both photos then appear in the gallery with the same title. On the sky, photos of the same object share one marker with a count until you zoom in, and clicking it lets you choose (see section 10). If you forget the id, the second photo silently replaces the first. Check with `--list` that you see both.
 
 **Changing the text of a photo that is already on the site.** This is the easiest case, and it needs no new solve:
 1. Open `catalog.json` in a text editor and find the photo, by searching for its title or its `"id"`.
@@ -340,7 +342,130 @@ The site discourages casual saving: no right-click menu or dragging on photos, a
 
 **Byline.** The name in "photos by ..." links to the Instagram page https://www.instagram.com/the.autobiography.of.light/ (opens in a new tab), so visitors can get in touch there. To change the link, look for `instagram.com` in `index.html`.
 
-## 9. In the Cosmos tab: many photos close together
+## 9. Your own astrometry.net server (Raspberry Pi)
+nova.astrometry.net is free but sometimes slow or down. You can run the same software on your Raspberry Pi, next to your tronbyt, enphase and solaredge containers. Photos stay on your network, and a solve takes seconds. Nothing on the website changes: only `add_photo.py` talks to the server, and only while you add photos.
+
+Notes before you start:
+- A Pi 4 or 5 with 4 GB of RAM or more and an SSD (or a good card) is best. The index files take a few hundred MB to a few GB.
+- The astrometry.net docker files are meant for trials, and the project says they need more security work for production. Do not open the server to the internet unprotected (see "Reach it from outside your network").
+- Everything below runs on the Pi, over SSH, unless it says "on your computer".
+
+### Port
+The web service listens on port 8000 inside its container, and you choose the port the Pi shows to the network. Your tronbyt already uses 8000, so the container keeps 8000 inside and the Pi shows it as **10002**: `-p 10002:8000` (10000 is enphase and 10001 is solaredge). Check that 10002 is free with `ss -ltn | grep 10002`; no output means free. All the examples below use 10002, so change them together if you pick another number.
+
+### Install with docker
+1. Make folders for the data (they survive container updates):
+   ```
+   mkdir -p ~/astrometry/indexes ~/astrometry/data
+   ```
+2. Get the code and build the two images. The web service image is built on top of the solver image, so build the solver first. This takes a while on a Pi (about 10 to 30 minutes), and you only do it once:
+   ```
+   cd ~/astrometry
+   git clone --depth 1 https://github.com/dstndstn/astrometry.net.git src
+   cd src
+   docker build -t astrometrynet/solver:latest -f docker/solver/Dockerfile .
+   docker build -t astrometrynet/webservice:latest -f docker/webservice/Dockerfile .
+   ```
+3. Copy the empty database out of the image once, so your accounts and API key survive restarts:
+   ```
+   docker run --rm -v ~/astrometry/data:/data astrometrynet/webservice cp astrometry/net/django.sqlite3 /data
+   ```
+4. Add the index files (next section) to `~/astrometry/indexes`.
+5. Start the server:
+   ```
+   docker run -d --name astrometry --restart unless-stopped -p 10002:8000 \
+     -v ~/astrometry/indexes:/index \
+     -v ~/astrometry/data:/src/astrometry/net/data \
+     -v ~/astrometry/data/django.sqlite3:/src/astrometry/net/django.sqlite3 \
+     astrometrynet/webservice
+   ```
+6. Open `http://PI_ADDRESS:10002` in a browser on your network. You should see an astrometry.net page like nova's. Sign up for an account there (it is only on your Pi), open the API page of that account and copy its key. If the page does not show a sign-up option, the project's docker README has the current steps for creating a user: https://github.com/dstndstn/astrometry.net/tree/main/docker
+
+If a command here no longer matches your copy of the repository, the docker README in that folder is the source to follow; it is updated as the project changes.
+
+### Which index files
+Index files are the star maps the solver matches your photo against. Each file covers a range of sizes. The rule of thumb from astrometry.net is to have indexes whose "quad size" is about 10% to 100% of your picture's width. The two series that matter (https://data.astrometry.net):
+- **4100 series** (Tycho-2), scales 07 to 19: for pictures wider than about 1 degree. Recommended by the project.
+- **5200 series** (Tycho-2 plus Gaia), scales 00 to 06: for pictures narrower than 1 degree. Choose the LIGHT version (the HEAVY one only adds data you do not need).
+
+Each step up in scale covers fields about 1.4 times wider. Within a series, a file's number tells its size, so for a photo W degrees wide you want files whose scale is roughly between W/10 and W; the table below applies that rule to common cameras (my estimate from the astrometry.net rule of thumb; if a photo fails to solve, add the neighbouring scales).
+
+What to download for your kind of photos:
+| Camera | Picture width | Index files |
+|---|---|---|
+| Smart telescopes (Vespera, Seestar, and similar) | about 0.7 to 2.5 degrees | **5200-LIGHT scales 03 to 06 and 4100 scales 07 to 11** |
+| Telescope with a larger sensor, small refractors | 2 to 6 degrees | 4100 scales 07 to 13 |
+| DSLR and lens, wide fields | 6 degrees and wider | 4100 scales 10 to 19 |
+
+The simplest choice that covers everything you have is the **whole 4100 series** (the project's README lists it at about 250 MB) plus **5200-LIGHT scales 00 to 06**. If space is tight, start with the 4100 series alone, which solves anything wider than about 1 degree; add the 5200 files if a narrow photo fails. Smart-telescope photos that are about 1 to 2.5 degrees wide are the borderline: the 4100 series scale 07 and up usually works, and the 5200 files make it faster and more certain. Do not download 4200 (2MASS infrared) or the 6000 series (ultraviolet): they are not for visible-light photos.
+
+Download from the Pi into the indexes folder. First look at the folder listing in a browser, https://data.astrometry.net/4100/ and the 5200 folder linked from the main page, to see the exact file names (they look like `index-4107.fits` or `index-5200-03.fits`), then, for example:
+```
+cd ~/astrometry/indexes
+wget -r -l1 --no-parent -nc -nd -A ".fits" http://data.astrometry.net/4100/
+```
+To fetch only some files, use the file names from the folder listing, for example `wget -nc http://data.astrometry.net/4100/index-4107.fits` (repeat for 4108 and so on). For the 5200 series, run the same `wget` against its LIGHT folder. Then restart the container so it sees the new files: `docker restart astrometry`.
+
+### Start automatically after a reboot
+Docker starts by itself on a Pi, and `--restart unless-stopped` in the command above makes it bring the container back after a reboot. Make sure docker itself starts at boot:
+```
+sudo systemctl enable docker
+```
+That is enough for most people. If you also want a systemd service you can start, stop and see with `systemctl` (your question 3), create `/etc/systemd/system/astrometry.service`:
+```
+[Unit]
+Description=astrometry.net solver
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Restart=always
+ExecStart=/usr/bin/docker start -a astrometry
+ExecStop=/usr/bin/docker stop astrometry
+
+[Install]
+WantedBy=multi-user.target
+```
+Then:
+```
+sudo systemctl daemon-reload
+sudo systemctl enable --now astrometry
+```
+This service starts the container you made in step 5, so when you use it, remove `--restart unless-stopped` from that container (`docker update --restart=no astrometry`) so docker and systemd do not both manage it. Check with `systemctl status astrometry`, and test it by rebooting: `sudo reboot`, wait a minute, then open `http://PI_ADDRESS:10002`.
+
+### Reach it from outside your network (Cloudflare Tunnel)
+Only do this if you want to add photos away from home. Use a name that is not your website's, for example `solve.ckyr.us`.
+1. In the Cloudflare dashboard go to Networking, Tunnels, and select the tunnel that is already on your Pi.
+2. Under Routes choose Add route, then Published application.
+3. Hostname: subdomain `solve`, domain `ckyr.us`. Service URL: `http://localhost:10002`.
+4. Save. Cloudflare creates the DNS record and serves it over HTTPS.
+If your tunnel uses a local `config.yml`, add above the final catch-all rule:
+```
+  - hostname: solve.ckyr.us
+    service: http://localhost:10002
+```
+then run `cloudflared tunnel route dns YOUR-TUNNEL-NAME solve.ckyr.us` and `sudo systemctl restart cloudflared`.
+
+**Protect it.** Anyone who finds the address could use your server. The simplest safe way is to publish nothing: use the Pi's local address at home, and `--server auto` falls back to nova when you are away. If you do publish `solve.ckyr.us`, put Cloudflare Access in front of it (Zero Trust, Access, Applications, self-hosted application, allow only your own email). Note that `add_photo.py` cannot sign in through that browser login and does not send Access service-token headers, so a protected address works in a browser but not yet from the script; ask for that to be added if you need it.
+
+### Tell add_photo.py about your server
+On your computer, in the `tools` folder, make a text file named `local_server.txt` whose only line is the address, for example:
+```
+http://PI_ADDRESS:10002
+```
+(use the Pi's name or fixed IP address; away from home it would be `https://solve.ckyr.us`). Put the key from your own server's account in `tools/local_api_key.txt`, the only line of the file. Both files are ignored by git. (Instead of the files you can set the environment variables `ASTROMETRY_LOCAL_URL` and `ASTROMETRY_LOCAL_KEY`.) Your nova key in `tools/api_key.txt` stays as it is.
+
+### Run it
+| Command | What it does |
+|---|---|
+| `python3 tools/add_photo.py --all` | Same as before: uses nova.astrometry.net. |
+| `python3 tools/add_photo.py --all --server local` | Uses only your Pi. If it is off you get an error and nothing is added. |
+| `python3 tools/add_photo.py --all --server auto` | Tries your Pi first and uses nova.astrometry.net if the Pi does not answer or cannot solve the photo. Most useful day to day. |
+| `python3 tools/add_photo.py PHOTO.jpg --server http://192.168.1.50:10002` | Uses a server address you give, just this once. |
+
+To make `auto` the default, set the environment variable `ASTROMETRY_SERVER=auto` (Mac or Linux: add `export ASTROMETRY_SERVER=auto` to your shell profile). A photo that already has `ra`, `dec` and `width_deg` is never sent to any server. If a solve fails on your own server but works on nova, you probably need more index files for that photo's size.
+
+## 10. In the Cosmos tab: many photos close together
 Photos too small to show at true size appear as thumbnails. Neighbouring thumbnails merge into one marker with a count badge. Clicking it zooms in to separate different objects, or opens a list when the photos are of the same object. Zoomed in, photos are drawn at their real size and rotation.
 
 **Overlapping photos.** Where photos overlap, the smaller field is on top by default. Move the pointer over a photo and it comes to the front with a white outline, so you can see all of it, and moving away puts it back. Only the real outline of a photo counts, not a circle around it. **Identical frames** (the same place and size, for example two versions of the same shot) hide each other, so the top one shows a round count badge in its corner. Hover over the badge, or tap it on a phone, to open a list with a thumbnail of each photo and click one to open it. Pointing at a photo in that list brings it to the front on the map with the white outline, so you can compare identical frames one after the other (on a merged thumbnail, the marker shows that photo's thumbnail). The same badge appears on merged thumbnails when zoomed out. Touch screens have no hover, so tapping a photo opens it as before.

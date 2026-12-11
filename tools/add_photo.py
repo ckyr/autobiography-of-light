@@ -10,6 +10,7 @@ See README.md for the full guide. Quick reference:
   python3 tools/add_photo.py --remove-samples      remove all sample photos
 Add --push to commit and push to GitHub afterwards.
 Add --check to also run the optional star check that looks for mirrored photos (needs numpy; see check_orientation.py).
+Add --server local (your own astrometry.net server), --server auto (local first, nova.astrometry.net if it does not answer), or --server URL; see README.
 Needs: pip install requests pillow
 """
 import argparse, json, math, os, re, shutil, subprocess, sys, tempfile, time
@@ -199,6 +200,7 @@ def template_for(category):
                 ("designation", "catalog name, for example M31 or NGC 7000", ""),
                 ("date", "YYYY-MM-DD, capture date", ""), ("distance_ly", "light years, plain number", ""),
                 ("location", "place name", ""), ("bortle", _BORTLE, ""), ("telescope", "telescope and camera, free text", ""),
+                ("focal_length_mm", "millimetres (with a barlow or reducer, the effective focal length)", ""),
                 ("software", "processing software, for example Seti Astro Suite", ""), ("filters", "text or a list", ""),
                 ("total_integration_time", "TOTAL of all frames, in seconds; if left empty it is calculated from frames x sub_exposure_seconds", ""),
                 ("sub_exposure_seconds", "ONE frame, in seconds", ""),
@@ -264,32 +266,78 @@ def api_key():
     return k or (f.read_text().strip() if f.exists() else None)
 
 
-def solve(path, key, hint, log):
-    r = requests.post(f"{API}/login", data={"request-json": json.dumps({"apikey": key})}, timeout=60)
+def _setting(env, fname):
+    v = os.environ.get(env)
+    f = ROOT / "tools" / fname
+    return (v or (f.read_text().strip() if f.exists() else "")).strip() or None
+
+
+def _api_url(u):
+    u = u.strip().rstrip("/")
+    if not u.startswith("http"):
+        u = "http://" + u
+    return u if u.endswith("/api") else u + "/api"
+
+
+def servers_for(choice):
+    """The astrometry.net servers to try, in order, as (name, api url, key).
+    choice: 'nova' (default), 'local', 'auto' (local first, then nova) or a URL."""
+    choice = (choice or os.environ.get("ASTROMETRY_SERVER") or "nova").strip()
+    nova = ("nova.astrometry.net", API, api_key())
+    url = _setting("ASTROMETRY_LOCAL_URL", "local_server.txt")
+    local = ("your local server", _api_url(url), _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key()) if url else None
+    c = choice.lower()
+    if c in ("nova", "nova.astrometry.net"):
+        return [nova]
+    if c in ("local", "auto"):
+        if not local:
+            raise RuntimeError("No local server address. Put it in tools/local_server.txt, for example http://raspberrypi.local:10002 (see README).")
+        return [local] if c == "local" else [local, nova]
+    return [(choice, _api_url(choice), _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key())]
+
+
+def solve(path, key, hint, log, api=API, name="astrometry.net", wait=15):
+    r = requests.post(f"{api}/login", data={"request-json": json.dumps({"apikey": key})}, timeout=wait)
     r.raise_for_status()
     args = {"session": r.json()["session"], "publicly_visible": "n", "allow_commercial_use": "n", "allow_modifications": "n"}
     if hint:
         args.update(center_ra=hint[0], center_dec=hint[1], radius=15)
     with open(path, "rb") as fh:
-        r = requests.post(f"{API}/upload", data={"request-json": json.dumps(args)}, files={"file": fh}, timeout=300)
+        r = requests.post(f"{api}/upload", data={"request-json": json.dumps(args)}, files={"file": fh}, timeout=300)
     r.raise_for_status()
     subid = r.json()["subid"]
-    log(f"  Submitted to astrometry.net (submission {subid}). Solving, this can take a few minutes...")
+    log(f"  Submitted to {name} (submission {subid}). Solving, this can take a few minutes...")
     for _ in range(180):
         time.sleep(5)
-        jobs = requests.get(f"{API}/submissions/{subid}", timeout=60).json().get("jobs") or []
+        jobs = requests.get(f"{api}/submissions/{subid}", timeout=60).json().get("jobs") or []
         job = next((j for j in jobs if j), None)
         if job:
-            status = requests.get(f"{API}/jobs/{job}", timeout=60).json().get("status")
+            status = requests.get(f"{api}/jobs/{job}", timeout=60).json().get("status")
             if status == "success":
                 break
             if status == "failure":
-                raise RuntimeError("astrometry.net could not solve this image. Add a 'hint' object name, or set ra, dec and width_deg yourself.")
+                raise RuntimeError(f"{name} could not solve this image. Add a 'hint' object name, or set ra, dec and width_deg yourself.")
     else:
-        raise RuntimeError("Timed out waiting for astrometry.net.")
-    c = requests.get(f"{API}/jobs/{job}/calibration/", timeout=60).json()
+        raise RuntimeError(f"Timed out waiting for {name}.")
+    c = requests.get(f"{api}/jobs/{job}/calibration/", timeout=60).json()
     log(f"  Solved: RA {c['ra']:.4f}, Dec {c['dec']:.4f}, {c['pixscale']:.2f} arcsec/px, rotation {c['orientation']:.1f}, parity {c.get('parity')}")
     return c["ra"], c["dec"], c["pixscale"], c["orientation"], c.get("parity")
+
+
+def solve_any(path, servers, hint, log):
+    """Try each server in turn; with --server auto a local server that is off or cannot solve hands over to nova."""
+    last = None
+    for i, (name, api, key) in enumerate(servers):
+        if not key:
+            last = RuntimeError(f"No API key for {name} (see README).")
+        else:
+            try:
+                return solve(path, key, hint, log, api, name)
+            except (RuntimeError, requests.RequestException, ValueError, KeyError) as e:
+                last = e if isinstance(e, RuntimeError) else RuntimeError("no answer" if isinstance(e, requests.ConnectionError | requests.Timeout) else f"unexpected reply ({type(e).__name__})")
+        if i + 1 < len(servers):
+            log(f"  {name} did not work ({last}). Trying {servers[i + 1][0]} instead...")
+    raise last
 
 
 def add_other(image, m, category, max_size, log):
@@ -360,7 +408,7 @@ def add_other(image, m, category, max_size, log):
     return entry
 
 
-def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirror="ask"):
+def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirror="ask", servers=None):
     image = Path(image)
     m = {k: v for k, v in meta.items() if not blank(v)}
     if "story" not in m and "notes" in m:
@@ -383,7 +431,8 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
     if all(k in m for k in ("ra", "dec", "width_deg")):
         ra, dec, width, rot = m["ra"], m["dec"], m["width_deg"], m.get("rotation", 0.0)
     else:
-        if not key:
+        servers = servers or [("nova.astrometry.net", API, key)]
+        if not any(k for _, _, k in servers):
             raise RuntimeError("No astrometry.net API key (see README), and no ra, dec and width_deg given.")
         small = im.copy(); small.thumbnail((2000, 2000))  # a 2000 px copy solves faster and is plenty
         name = m.get("hint") or m.get("designation")
@@ -396,7 +445,7 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
             log(f"  Position hint for '{name}': {hint}" if hint else f"  Could not look up '{name}'; solving without a hint.")
         with tempfile.TemporaryDirectory() as tmp:
             sp = Path(tmp) / "solve.jpg"; small.save(sp, quality=90)
-            ra, dec, ps, rot, parity = solve(sp, key, hint, log)
+            ra, dec, ps, rot, parity = solve_any(sp, servers, hint, log)
         width = ps * small.width / 3600
     flip = str(m.get("flip", "")).lower() in ("1", "true", "yes")
     declined = str(m.get("flip", "")).lower() in ("0", "false", "no")   # "flip": false in the JSON file means you already decided
@@ -493,6 +542,7 @@ def main():
     a.add_argument("--max-size", type=int, default=2400); a.add_argument("--push", action="store_true"); a.add_argument("--check", action="store_true", help="run the optional star check that looks for mirrored photos (needs numpy)"); a.add_argument("--no-check", action="store_true", help=argparse.SUPPRESS)
     a.add_argument("--mirror", choices=["ask", "flip", "decline", "skip"], default="ask", help="what to do with a photo the star check finds mirrored (used with --check; default: ask)")
     a.add_argument("--notes", help=argparse.SUPPRESS)
+    a.add_argument("--server", metavar="WHICH", help="where to plate-solve: nova (default), local (your own server), auto (local first, then nova) or a server address")
     for f in FIELDS:
         a.add_argument("--" + f.replace("_", "-"), dest=f)
     o = a.parse_args()
@@ -516,6 +566,7 @@ def main():
         else:
             cli = {k: getattr(o, k) for k in FIELDS + ["notes"] if getattr(o, k, None) is not None}
             key = api_key()
+            servers = servers_for(o.server) if not o.template else None
             if o.all:
                 files = sorted(p for p in IMPORT.glob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png")) if IMPORT.exists() else []
                 if not files:
@@ -525,7 +576,7 @@ def main():
                 for p in files:
                     print(f"{p.name}:")
                     try:
-                        add_photo(p, {**sidecar(p), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror)
+                        add_photo(p, {**sidecar(p), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror, servers=servers)
                         for q in (p, p.with_suffix(".json")):
                             if q.exists():
                                 shutil.move(str(q), str(IMPORT / "done" / q.name))
@@ -538,7 +589,7 @@ def main():
                 if not o.image:
                     a.error("give a photo, or use --all, --template, --list or --remove")
                 try:
-                    add_photo(o.image, {**sidecar(o.image), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror)
+                    add_photo(o.image, {**sidecar(o.image), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror, servers=servers)
                 except SkipPhoto as e:
                     sys.exit(f"Skipped: {e}. Nothing was added.")
         if o.push:

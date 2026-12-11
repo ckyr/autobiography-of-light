@@ -23,16 +23,22 @@ ROOT = Path(__file__).resolve().parent.parent
 IMPORT = ROOT / "import"
 API = "https://nova.astrometry.net/api"
 FIELDS = ["id", "title", "category", "subject", "planet", "designation", "date", "time_local", "timezone", "hint", "distance_ly",
-          "object_type", "messier", "caldwell", "constellation", "location", "telescope", "camera", "lens", "focal_length_mm",
+          "object_type", "messier", "caldwell", "constellation", "location", "bortle", "telescope", "camera", "lens", "focal_length_mm",
           "f_number", "iso", "total_integration_time", "sub_exposure_seconds", "frames", "mosaic", "filters", "software", "seeing",
           "direction", "story", "story_credit", "ra", "dec", "width_deg", "rotation", "flip"]
 # values calculated for Moon and planet photos (you can override any of them in the JSON file)
 CALC = ["datetime_utc", "phase", "illumination_percent", "moon_age_days", "moon_distance_km", "moon_angular_diameter_arcmin",
-        "supermoon", "planet_distance_au", "planet_distance_million_km", "apparent_diameter_arcsec", "magnitude"]
+        "supermoon", "planet_distance_au", "planet_distance_million_km", "apparent_diameter_arcsec", "apparent_diameter_arcmin", "magnitude"]
 CATEGORIES = {"deepsky": "deepsky", "deep sky": "deepsky", "deep-sky": "deepsky", "moon": "moon", "lunar": "moon",
-              "planets": "planets", "planet": "planets", "planetary": "planets", "nightsky": "nightsky", "night sky": "nightsky",
+              "solarsystem": "solarsystem", "solar system": "solarsystem", "solar-system": "solarsystem", "solar": "solarsystem", "sun": "solarsystem",
+              "planets": "solarsystem", "planet": "solarsystem", "planetary": "solarsystem", "nightsky": "nightsky", "night sky": "nightsky",
               "night-sky": "nightsky", "startrails": "nightsky", "star trails": "nightsky", "star-trails": "nightsky"}
-NUMS = {"distance_ly": float, "total_integration_time": float, "sub_exposure_seconds": float, "frames": int, "messier": int,
+def _bortle(v):
+    f = float(v)
+    return int(f) if f == int(f) else f
+
+
+NUMS = {"bortle": _bortle, "apparent_diameter_arcmin": float, "distance_ly": float, "total_integration_time": float, "sub_exposure_seconds": float, "frames": int, "messier": int,
         "caldwell": int, "ra": float, "dec": float, "width_deg": float, "rotation": float, "focal_length_mm": float,
         "f_number": float, "iso": int, "illumination_percent": float, "moon_age_days": float, "moon_distance_km": float,
         "moon_angular_diameter_arcmin": float, "planet_distance_au": float, "planet_distance_million_km": float,
@@ -71,7 +77,7 @@ def slug(s):
 def norm_category(c):
     k = str(c or "deepsky").strip().lower()
     if k not in CATEGORIES:
-        raise RuntimeError(f"Unknown category '{c}'. Use deepsky, moon, planets or nightsky.")
+        raise RuntimeError(f"Unknown category '{c}'. Use deepsky, moon, solarsystem or nightsky.")
     return CATEGORIES[k]
 
 
@@ -131,6 +137,9 @@ _STORY = (("story", "text shown under Wiki; write \\n\\n for a new paragraph", "
 _X = "; can come from the JPEG's EXIF if you leave it empty"
 
 
+_BORTLE = "Bortle scale of the place, 1 (darkest sky) to 9 (inner-city sky); look it up at https://lightpollutionmap.app; not used for any calculation"
+
+
 def _when(exif):
     x = _X if exif else ""
     return (("date", "YYYY-MM-DD, the LOCAL date where you were; used for the calculations" + x, ""),
@@ -141,7 +150,7 @@ def _when(exif):
 def _gear(exif):
     x = _X if exif else ""
     return (("location", "place name, for example Williamstown, MA (not used for the calculations; GPS is never copied from the JPEG)", ""),
-            ("telescope", "telescope, free text", ""), ("camera", "free text" + x, ""), ("lens", "free text" + x, ""),
+            ("bortle", _BORTLE, ""), ("telescope", "telescope, free text", ""), ("camera", "free text" + x, ""), ("lens", "free text" + x, ""),
             ("focal_length_mm", "millimetres (with a barlow or reducer, the effective focal length)" + x, ""),
             ("f_number", "number only: write 8 for f/8" + x, ""), ("iso", "whole number" + x, ""))
 
@@ -163,13 +172,14 @@ def template_for(category):
                     ("id", "optional unique name: letters, numbers and dashes", ""), ("category", "moon", "moon"),
                     *_when(True), *_gear(True), *_shots(True), ("filters", "text or a list", ""), ("mosaic", "for example 2 x 2 panels", ""),
                     ("software", "processing software", ""), *_STORY)
-    if category == "planets":
-        return _tpl(("_read_me", "", "Planet photo. The distance, apparent size, illuminated percent, magnitude and constellation are CALCULATED from planet, date, time_local and timezone "
-                     "(the same wherever you stand, so location is not needed). Empty fields are ignored. Needs: pip install astronomy-engine. Apparent size is the planet's disk without Saturn's rings."),
+    if category == "solarsystem":
+        return _tpl(("_read_me", "", "Sun or planet photo. The distance, apparent size and constellation (and for planets the illuminated percent and magnitude) are CALCULATED from subject, date, time_local and timezone "
+                     "(the same wherever you stand, so location is not needed). Empty fields are ignored. Needs: pip install astronomy-engine. Apparent size of a planet is its disk without Saturn's rings. "
+                     "For the Sun, put the filter or wavelength (for example White light, H-alpha, Calcium K) in filters."),
                     ("title", "name shown on the site, for example Jupiter with Io", ""),
-                    ("id", "optional unique name: letters, numbers and dashes", ""), ("category", "planets", "planets"),
-                    ("planet", "Mercury, Venus, Mars, Jupiter, Saturn, Uranus or Neptune; used for the calculations", ""),
-                    *_when(False), *_gear(False), *_shots(False), ("filters", "for example RGB or IR-pass; text or a list", ""),
+                    ("id", "optional unique name: letters, numbers and dashes", ""), ("category", "solarsystem", "solarsystem"),
+                    ("subject", "Sun, Mercury, Venus, Mars, Jupiter, Saturn, Uranus or Neptune; used for the calculations", ""),
+                    *_when(False), *_gear(False), *_shots(False), ("filters", "for example RGB, IR-pass, White light or H-alpha; text or a list", ""),
                     ("seeing", "free text, for example 3/5 or 1.8 arcsec", ""), ("software", "processing software", ""), *_STORY)
     if category == "nightsky":
         return _tpl(("_read_me", "", "Night-sky photo, including star trails. Fields marked 'can come from the JPEG's EXIF' (capture date, time and time zone, camera, lens, focal length, "
@@ -188,7 +198,7 @@ def template_for(category):
                 ("id", "optional unique name: letters, numbers and dashes, for example m31-2025-10", ""), ("category", "deepsky", "deepsky"),
                 ("designation", "catalog name, for example M31 or NGC 7000", ""),
                 ("date", "YYYY-MM-DD, capture date", ""), ("distance_ly", "light years, plain number", ""),
-                ("location", "place name", ""), ("telescope", "telescope and camera, free text", ""),
+                ("location", "place name", ""), ("bortle", _BORTLE, ""), ("telescope", "telescope and camera, free text", ""),
                 ("software", "processing software, for example Seti Astro Suite", ""), ("filters", "text or a list", ""),
                 ("total_integration_time", "TOTAL of all frames, in seconds; if left empty it is calculated from frames x sub_exposure_seconds", ""),
                 ("sub_exposure_seconds", "ONE frame, in seconds", ""),
@@ -283,7 +293,7 @@ def solve(path, key, hint, log):
 
 
 def add_other(image, m, category, max_size, log):
-    """Moon, planet and night-sky photos: no plate solving, no place on the Cosmos map."""
+    """Moon, Solar System and night-sky photos: no plate solving, no place on the Cosmos map."""
     orig = Image.open(image)
     im = ImageOps.exif_transpose(orig).convert("RGB")
     title = m.get("title") or image.stem
@@ -313,25 +323,25 @@ def add_other(image, m, category, max_size, log):
     m["date"] = iso_date or m.get("date")
     if category == "moon":
         m.setdefault("subject", "Moon")
-    if category == "planets":
+    if category == "solarsystem":
         name = str(m.pop("planet", None) or m.get("subject") or "").strip().title()
         if not name:
-            raise RuntimeError("Planet photos need a planet name (Mercury, Venus, Mars, Jupiter, Saturn, Uranus or Neptune).")
+            raise RuntimeError("Solar System photos need an object in subject: Sun, Mercury, Venus, Mars, Jupiter, Saturn, Uranus or Neptune.")
         m["subject"] = name
-    if iso_date and (category in ("moon", "planets") or m.get("time_local")):
+    if iso_date and (category in ("moon", "solarsystem") or m.get("time_local")):
         dt, notes = skycalc.to_utc(iso_date, m.get("time_local"), m.get("timezone"))
         for n in notes:
             log(f"  Note: {n}.")
         m["datetime_utc"] = dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-        if category in ("moon", "planets"):
+        if category in ("moon", "solarsystem"):
             try:
                 calc = skycalc.moon_info(dt) if category == "moon" else skycalc.planet_info(m["subject"], dt)
                 for k, v in calc.items():
                     m.setdefault(k, v)
                 log("  Calculated: " + ", ".join(f"{k} {v}" for k, v in calc.items() if k != "constellation") + f", in {calc.get('constellation', '?')}.")
             except ImportError:
-                log("  Moon/planet calculations skipped: run 'pip install astronomy-engine' and import the photo again (or fill the values in by hand).")
-    elif category in ("moon", "planets"):
+                log("  Moon, Sun and planet calculations skipped: run 'pip install astronomy-engine' and import the photo again (or fill the values in by hand).")
+    elif category in ("moon", "solarsystem"):
         log("  No date given, so nothing could be calculated.")
     web = im.copy(); web.thumbnail((max_size, max_size))
     thumb = im.copy(); thumb.thumbnail((400, 400))
@@ -358,6 +368,8 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
     for k, f in NUMS.items():
         if k in m:
             m[k] = f(m[k])
+    if "bortle" in m and not 1 <= m["bortle"] <= 9:
+        log(f"  WARNING: bortle {m['bortle']} is outside the 1 to 9 scale (see https://lightpollutionmap.app).")
     category = norm_category(m.get("category"))
     m["category"] = category
     if category != "deepsky":
@@ -474,7 +486,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("image", nargs="?")
     a.add_argument("--all", action="store_true", help="add every photo in the import folder")
-    a.add_argument("--template", metavar="NAME", help="create import/NAME.json to fill in (with --category moon, planets or nightsky for those kinds)")
+    a.add_argument("--template", metavar="NAME", help="create import/NAME.json to fill in (with --category moon, solarsystem or nightsky for those kinds)")
     a.add_argument("--list", action="store_true"); a.add_argument("--remove", metavar="ID")
     a.add_argument("--remove-samples", action="store_true", help="remove all sample photographs (ids starting with sample-)")
     a.add_argument("--exposure-seconds", dest="total_integration_time", help=argparse.SUPPRESS)

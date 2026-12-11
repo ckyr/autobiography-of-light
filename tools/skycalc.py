@@ -1,4 +1,4 @@
-"""Moon and planet calculations for the import script (needs: pip install astronomy-engine).
+"""Moon, Sun and planet calculations for the import script (needs: pip install astronomy-engine).
 
 Everything here is geocentric (seen from the centre of the Earth), so it does not depend on where you stood.
 Only the date and the time, converted to UTC, matter.
@@ -12,6 +12,7 @@ SUPERMOON_KM = 361500           # a full moon closer than this counts as a super
 MOON_RADIUS_KM = 1737.4
 PLANET_RADIUS_KM = {"Mercury": 2439.7, "Venus": 6051.8, "Mars": 3389.5, "Jupiter": 71492.0,
                     "Saturn": 60268.0, "Uranus": 25559.0, "Neptune": 24764.0}   # equatorial, without Saturn's rings
+SUN_RADIUS_KM = 695700.0
 PLANETS = list(PLANET_RADIUS_KM)
 
 
@@ -110,10 +111,24 @@ def moon_info(dt):
     return out
 
 
+def sun_info(dt):
+    import astronomy
+    t = _time(astronomy, dt)
+    vec = astronomy.GeoVector(astronomy.Body.Sun, t, True)
+    au = vec.Length()
+    km = au * astronomy.KM_PER_AU
+    eq = astronomy.EquatorFromVector(vec)
+    return {"planet_distance_au": round(au, 3), "planet_distance_million_km": round(km / 1e6, 1),
+            "apparent_diameter_arcmin": round(math.degrees(2 * math.asin(SUN_RADIUS_KM / km)) * 60, 1),
+            "constellation": astronomy.Constellation(eq.ra, eq.dec).name}
+
+
 def planet_info(name, dt):
     import astronomy
+    if name == "Sun":
+        return sun_info(dt)
     if name not in PLANET_RADIUS_KM:
-        raise RuntimeError(f"Unknown planet '{name}'. Use one of: {', '.join(PLANETS)}.")
+        raise RuntimeError(f"Unknown object '{name}'. Use one of: Sun, {', '.join(PLANETS)}.")
     body = getattr(astronomy.Body, name)
     t = _time(astronomy, dt)
     vec = astronomy.GeoVector(body, t, True)

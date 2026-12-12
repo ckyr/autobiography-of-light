@@ -314,7 +314,7 @@ function openLB(e,fromLink){lbItem=e;$('#tip').style.display='none';const h=PHOT
  if(onMap(e))$('#lb-cosmos').onclick=()=>{hideLB();lbPushed=false;tab('cosmos');fly({ra:e.ra,dec:e.dec,fov:clamp(Math.max(e.width_deg,e.height_deg)*3.2,5,120)})}}
 function hideLB(){$('#lb').classList.remove('open');lbItem=null;document.title=TITLE}
 function closeLB(){const was=lbItem&&location.pathname.startsWith(BASE+'p/');hideLB();if(!was)return;if(lbPushed){lbPushed=false;history.back()}else history.replaceState(null,'',BASE+'#'+document.body.dataset.tab)}
-function route(first){const h=location.hash,m=location.pathname.slice(BASE.length).match(/^p\/([^/]+)\/?$/),id=m?decodeURIComponent(m[1]):h.startsWith('#photo/')?decodeURIComponent(h.slice(7)):null;if(id!==null){const e=cat.find(x=>x.id==id);if(e){if(first)tab('gallery');openLB(e,true);return}history.replaceState(null,'',BASE+'#gallery');first&&tab('gallery');return}hideLB();tab(h=='#gallery'?'gallery':'cosmos')}
+function route(first){const h=location.hash,m=location.pathname.slice(BASE.length).match(/^p\/([^/]+)\/?$/),id=m?decodeURIComponent(m[1]):h.startsWith('#photo/')?decodeURIComponent(h.slice(7)):null;if(id!==null){const e=cat.find(x=>x.id==id);if(e){if(first)tab('gallery',true);openLB(e,true);return}history.replaceState(null,'',BASE+'#gallery');first&&tab('gallery');return}hideLB();tab(h=='#gallery'?'gallery':'cosmos')}
 addEventListener('popstate',()=>{if(cat)route(false)});
 $('#lb').addEventListener('click',e=>{if(e.target.id=='lb'||e.target.classList.contains('pic')||e.target.id=='lb-img')closeLB()});
 // Gallery: filter by catalog and type, sort by date, title, distance, catalog number or position.
@@ -364,7 +364,7 @@ $('#grid').onclick=e=>{const c=e.target.closest('.card');if(c)openLB(cat[+c.data
 $('#q').oninput=gallery;$('#q').onkeydown=e=>{if(e.key=='Escape'&&e.target.value){e.target.value='';gallery()}};
 $('#cats').onclick=e=>{const b=e.target.closest('button');if(b)setCol(b.dataset.c)};
 $('#f-cat').onchange=e=>{const s=$('#sort');if(e.target.value!='all')s.value='num';else if(s.value=='num')s.value='new';gallery()};$('#f-type').onchange=gallery;$('#f-sub').onchange=gallery;$('#sort').onchange=gallery;
-function tab(t){document.body.dataset.tab=t;for(const n of['cosmos','gallery'])$('#t-'+n).setAttribute('aria-current',n==t);history.replaceState(null,'','#'+t);if(t=='cosmos')draw()}
+function tab(t,keep){document.body.dataset.tab=t;for(const n of['cosmos','gallery'])$('#t-'+n).setAttribute('aria-current',n==t);if(!keep)history.replaceState(null,'','#'+t);if(t=='cosmos')draw()}
 $('#t-cosmos').onclick=()=>tab('cosmos');$('#t-gallery').onclick=()=>tab('gallery');
 Promise.all([fetch('data/sky.json?v='+V).then(r=>r.json()),fetch('catalog.json',{cache:'no-cache'}).then(r=>r.json())]).then(([s,c])=>{sky=s;cat=c;gallery();resize();fitHome();route(true)})
  .catch(()=>{$('#hint').textContent='Could not load the cosmos data. Serve this folder over HTTP, for example: python3 -m http.server';$('#hint').style.opacity=1});

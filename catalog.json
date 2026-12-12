@@ -749,10 +749,10 @@
   "dec": 34.4652,
   "width_deg": 1.493,
   "height_deg": 1.502,
-  "rotation": -126.07,
-  "v": 1797040677,
-  "image": "photos/ic405.jpg",
-  "thumb": "photos/thumbs/ic405.jpg"
+  "rotation": 233.93,
+  "v": 1797086108,
+  "image": "photos/ic405dec26.jpg",
+  "thumb": "photos/thumbs/ic405dec26.jpg"
  },
  {
   "id": "ic443dec26",
@@ -776,12 +776,12 @@
   "width_deg": 1.502,
   "height_deg": 1.503,
   "rotation": 134.84,
-  "v": 1797040695,
-  "image": "photos/ic443.jpg",
-  "thumb": "photos/thumbs/ic443.jpg"
+  "v": 1797086125,
+  "image": "photos/ic443dec26.jpg",
+  "thumb": "photos/thumbs/ic443dec26.jpg"
  },
  {
-  "id": "m15dec06",
+  "id": "m15dec26",
   "title": "Globular cluster in Pegasus",
   "category": "deepsky",
   "designation": "M15",
@@ -802,13 +802,13 @@
   "dec": 12.1672,
   "width_deg": 1.398,
   "height_deg": 1.403,
-  "rotation": -144.47,
-  "v": 1797040706,
-  "image": "photos/m15dec06.jpg",
-  "thumb": "photos/thumbs/m15dec06.jpg"
+  "rotation": 215.53,
+  "v": 1797086138,
+  "image": "photos/m15dec26.jpg",
+  "thumb": "photos/thumbs/m15dec26.jpg"
  },
  {
-  "id": "m39dec06",
+  "id": "m39dec26",
   "title": "Pyramid cluster",
   "category": "deepsky",
   "designation": "M39",
@@ -829,9 +829,9 @@
   "dec": 48.4378,
   "width_deg": 1.417,
   "height_deg": 1.401,
-  "rotation": -88.43,
-  "v": 1797040723,
-  "image": "photos/m39dec06.jpg",
-  "thumb": "photos/thumbs/m39dec06.jpg"
+  "rotation": 271.57,
+  "v": 1797086156,
+  "image": "photos/m39dec26.jpg",
+  "thumb": "photos/thumbs/m39dec26.jpg"
  }
 ]

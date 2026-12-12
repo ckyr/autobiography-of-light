@@ -3,3 +3,5 @@ __pycache__/
 .DS_Store
 import/
 tools/api_key.txt
+tools/local_server.txt
+tools/local_api_key.txt

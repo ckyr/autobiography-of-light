@@ -10,7 +10,7 @@ See README.md for the full guide. Quick reference:
   python3 tools/add_photo.py --remove-samples      remove all sample photos
 Add --push to commit and push to GitHub afterwards.
 Add --check to also run the optional star check that looks for mirrored photos (needs numpy; see check_orientation.py).
-Add --server local (your own astrometry.net server), --server auto (local first, nova.astrometry.net if it does not answer), or --server URL; see README.
+Add --server local (your own solver on the Pi), --server auto (local first, nova.astrometry.net if it does not answer), or --server URL; see README.
 Needs: pip install requests pillow
 """
 import argparse, json, math, os, re, shutil, subprocess, sys, tempfile, time
@@ -272,7 +272,13 @@ def _setting(env, fname):
     return (v or (f.read_text().strip() if f.exists() else "")).strip() or None
 
 
+def _is_cli(u):
+    return u.strip().lower().startswith(("ssh:", "cli", "solve-field"))
+
+
 def _api_url(u):
+    if _is_cli(u):
+        return u.strip()
     u = u.strip().rstrip("/")
     if not u.startswith("http"):
         u = "http://" + u
@@ -284,16 +290,17 @@ def servers_for(choice):
     choice: 'nova' (default), 'local', 'auto' (local first, then nova) or a URL."""
     choice = (choice or os.environ.get("ASTROMETRY_SERVER") or "nova").strip()
     nova = ("nova.astrometry.net", API, api_key())
-    url = _setting("ASTROMETRY_LOCAL_URL", "local_server.txt")
-    local = ("your local server", _api_url(url), _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key()) if url else None
+    urls = [u.strip() for u in re.split(r"[\n,]+", _setting("ASTROMETRY_LOCAL_URL", "local_server.txt") or "") if u.strip() and not u.strip().startswith("#")]
+    lkey = _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key()
+    local = [(("your Pi (" if _is_cli(u) else "your server (") + re.sub(r"^ssh:", "", u) + ")", _api_url(u), lkey) for u in urls]   # one or more, tried in order
     c = choice.lower()
     if c in ("nova", "nova.astrometry.net"):
         return [nova]
     if c in ("local", "auto"):
         if not local:
-            raise RuntimeError("No local server address. Put it in tools/local_server.txt, for example http://raspberrypi.local:10002 (see README).")
-        return [local] if c == "local" else [local, nova]
-    return [(choice, _api_url(choice), _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key())]
+            raise RuntimeError("No local solver set. Put it in tools/local_server.txt, for example ssh:pi@raspberrypi.local (see README).")
+        return local if c == "local" else local + [nova]
+    return [("your Pi" if _is_cli(choice) else choice, _api_url(choice), _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key())]
 
 
 def solve(path, key, hint, log, api=API, name="astrometry.net", wait=15):
@@ -324,15 +331,48 @@ def solve(path, key, hint, log, api=API, name="astrometry.net", wait=15):
     return c["ra"], c["dec"], c["pixscale"], c["orientation"], c.get("parity")
 
 
+_CLI = ('set -e; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cat > "$d/in.jpg"; cd "$d"; '
+        'solve-field --overwrite --no-plots --no-remove-lines --downsample 2 --cpulimit 240 %s in.jpg >/dev/null 2>&1 || true; '
+        'if [ -f in.solved ]; then wcsinfo in.wcs; else echo UNSOLVED; fi')
+
+
+def solve_cli(path, where, hint, log, name="your local solver"):
+    """Plate-solve with the solve-field program: on this computer ('solve-field') or on another one over SSH ('ssh:user@host')."""
+    extra = ((f"--ra {hint[0]} --dec {hint[1]} --radius 15 " if hint else "") + os.environ.get("ASTROMETRY_SOLVE_ARGS", "")).strip()
+    script = _CLI % extra   # ASTROMETRY_SOLVE_ARGS: optional extra solve-field options
+    if where.lower().startswith("ssh:"):
+        cmd = ["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", where[4:].strip(), script]
+    else:
+        cmd = ["bash", "-c", script]
+    log(f"  Solving with {name}...")
+    try:
+        with open(path, "rb") as fh:
+            r = subprocess.run(cmd, stdin=fh, capture_output=True, text=True, timeout=600)
+    except FileNotFoundError as e:
+        raise RuntimeError(f"{e.filename} not found") from None
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("timed out") from None
+    out = r.stdout
+    if r.returncode != 0 or ("UNSOLVED" not in out and "ra_center" not in out):
+        raise RuntimeError("could not run solve-field: " + ((r.stderr or out).strip().splitlines() or ["no output"])[-1])
+    if "UNSOLVED" in out:
+        raise RuntimeError(f"{name} could not solve this image. Add a 'hint' object name, or set ra, dec and width_deg yourself.")
+    v = dict(l.split(None, 1) for l in out.splitlines() if len(l.split(None, 1)) == 2)
+    ra, dec, ps, rot = float(v["ra_center"]), float(v["dec_center"]), float(v["pixscale"]), float(v["orientation"])
+    log(f"  Solved: RA {ra:.4f}, Dec {dec:.4f}, {ps:.2f} arcsec/px, rotation {rot:.1f}, parity {v.get('parity')}")
+    return ra, dec, ps, rot, v.get("parity")
+
+
 def solve_any(path, servers, hint, log):
     """Try each server in turn; with --server auto a local server that is off or cannot solve hands over to nova."""
     last = None
     for i, (name, api, key) in enumerate(servers):
-        if not key:
+        cli = _is_cli(api)
+        if not key and not cli:
             last = RuntimeError(f"No API key for {name} (see README).")
         else:
             try:
-                return solve(path, key, hint, log, api, name)
+                return solve_cli(path, api, hint, log, name) if cli else solve(path, key, hint, log, api, name)
             except (RuntimeError, requests.RequestException, ValueError, KeyError) as e:
                 last = e if isinstance(e, RuntimeError) else RuntimeError("no answer" if isinstance(e, requests.ConnectionError | requests.Timeout) else f"unexpected reply ({type(e).__name__})")
         if i + 1 < len(servers):
@@ -432,7 +472,7 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
         ra, dec, width, rot = m["ra"], m["dec"], m["width_deg"], m.get("rotation", 0.0)
     else:
         servers = servers or [("nova.astrometry.net", API, key)]
-        if not any(k for _, _, k in servers):
+        if not any(k or _is_cli(a) for _, a, k in servers):
             raise RuntimeError("No astrometry.net API key (see README), and no ra, dec and width_deg given.")
         small = im.copy(); small.thumbnail((2000, 2000))  # a 2000 px copy solves faster and is plenty
         name = m.get("hint") or m.get("designation")

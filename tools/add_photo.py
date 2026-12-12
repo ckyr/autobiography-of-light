@@ -344,7 +344,7 @@ def _ssh_options():
     opts = ["-o", "ConnectTimeout=10"]
     if os.name != "nt":
         if not _SSH_DIR:
-            _SSH_DIR.append(tempfile.mkdtemp(prefix="apssh"))
+            _SSH_DIR.append(tempfile.mkdtemp(prefix="aps", dir="/tmp"))   # short path: Unix sockets allow about 100 characters, and the Mac default temp folder is longer
             import atexit
             atexit.register(shutil.rmtree, _SSH_DIR[0], True)
         opts += ["-o", "ControlMaster=auto", "-o", f"ControlPath={_SSH_DIR[0]}/%C", "-o", "ControlPersist=120"]

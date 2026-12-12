@@ -377,7 +377,7 @@ That is about 250 MB, and it covers everything from smart telescopes (about 1 to
 Do not add the ultraviolet series (6000 and 6100). Remove a file you no longer want with `sudo rm`. More files make each solve a little slower, so add only what you need.
 
 ### Let your computer log in to the Pi without a password
-`--all` solves many photos in a row, so SSH must not ask for a password each time. On your computer (Mac, Linux, or Windows PowerShell):
+`--all` solves many photos in a row. The script reuses one SSH connection for the whole run (not on Windows), so even a password or key passphrase is asked for only once per run. A key is still the more secure choice: a password can be guessed or stolen, a key cannot. Passwords also work; skip this step if you prefer to type the password once per run. On your computer (Mac, Linux, or Windows PowerShell):
 ```
 ssh-keygen -t ed25519        (press Enter at every question; skip this if you already have a key)
 ssh-copy-id pi@raspberrypi.local

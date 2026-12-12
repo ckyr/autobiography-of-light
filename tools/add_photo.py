@@ -336,12 +336,27 @@ _CLI = ('set -e; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cat > "$d/in.jpg"; c
         'if [ -f in.solved ]; then wcsinfo in.wcs; else echo UNSOLVED; fi')
 
 
+_SSH_DIR = []
+
+
+def _ssh_options():
+    """Reuse one SSH connection for the whole run, so a password or key passphrase is asked for once (not on Windows, which cannot do this)."""
+    opts = ["-o", "ConnectTimeout=10"]
+    if os.name != "nt":
+        if not _SSH_DIR:
+            _SSH_DIR.append(tempfile.mkdtemp(prefix="apssh"))
+            import atexit
+            atexit.register(shutil.rmtree, _SSH_DIR[0], True)
+        opts += ["-o", "ControlMaster=auto", "-o", f"ControlPath={_SSH_DIR[0]}/%C", "-o", "ControlPersist=120"]
+    return opts
+
+
 def solve_cli(path, where, hint, log, name="your local solver"):
     """Plate-solve with the solve-field program: on this computer ('solve-field') or on another one over SSH ('ssh:user@host')."""
     extra = ((f"--ra {hint[0]} --dec {hint[1]} --radius 15 " if hint else "") + os.environ.get("ASTROMETRY_SOLVE_ARGS", "")).strip()
     script = _CLI % extra   # ASTROMETRY_SOLVE_ARGS: optional extra solve-field options
     if where.lower().startswith("ssh:"):
-        cmd = ["ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", where[4:].strip(), script]
+        cmd = ["ssh", *_ssh_options(), where[4:].strip(), script]
     else:
         cmd = ["bash", "-c", script]
     log(f"  Solving with {name}...")

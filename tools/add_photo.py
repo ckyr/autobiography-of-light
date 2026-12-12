@@ -9,8 +9,9 @@ See README.md for the full guide. Quick reference:
   python3 tools/add_photo.py --remove ID           remove a photo
   python3 tools/add_photo.py --remove-samples      remove all sample photos
 Add --push to commit and push to GitHub afterwards.
-Add --check to also run the optional star check that looks for mirrored photos (needs numpy; see check_orientation.py).
-Add --server local (your own solver on the Pi), --server auto (local first, nova.astrometry.net if it does not answer), or --server URL; see README.
+Plate solving uses only your own Raspberry Pi when tools/local_server.txt exists (an error if it is off); add --server nova to use nova.astrometry.net, or --server auto for the Pi first and nova if it fails.
+  python3 tools/add_photo.py --recheck [ID]      solve photos already in the catalog on your Pi and flag mirror images (flip)
+See README.
 Needs: pip install requests pillow
 """
 import argparse, html, json, math, os, re, shutil, subprocess, sys, tempfile, time
@@ -48,27 +49,6 @@ TYPES = {"G": "Galaxy", "GPair": "Galaxy", "GTrpl": "Galaxy", "GGroup": "Galaxy"
          "EmN": "Emission nebula", "RfN": "Reflection nebula", "DrkN": "Dark nebula", "Neb": "Nebula", "SNR": "Supernova remnant",
          "OCl": "Open cluster", "GCl": "Globular cluster", "Cl+N": "Emission nebula", "*Ass": "Asterism", "*": "Star",
          "**": "Double star", "Nova": "Nova"}
-
-
-class SkipPhoto(Exception):
-    """Raised when you choose to skip a photo so that you can review it first."""
-
-
-def ask_mirror(why, mode="ask"):
-    """What to do with a photo that looks like a mirror image of the sky: 'flip', 'decline' or 'skip'."""
-    if mode in ("flip", "decline", "skip"):
-        return mode
-    if not sys.stdin.isatty():
-        print("  This photo looks like a mirror image, and there is no keyboard to ask: skipping it for review.")
-        return "skip"
-    print(f"\n  This photo looks like a MIRROR IMAGE of the sky ({why}).")
-    print('    [a] Show it flipped on the Cosmos tab (saves "flip": true)')
-    print("    [b] Decline: show it as it is (it will not line up with the stars)")
-    print("    [c] Skip this photo for now, so you can review it (it stays in the import folder)")
-    while True:
-        c = input("  Choose a, b or c: ").strip().lower()
-        if c in ("a", "b", "c"):
-            return {"a": "flip", "b": "decline", "c": "skip"}[c]
 
 
 def slug(s):
@@ -212,7 +192,7 @@ def template_for(category):
                 ("ra", "decimal degrees (J2000); only to skip astrometry.net", ""), ("dec", "decimal degrees (J2000); only to skip astrometry.net", ""),
                 ("width_deg", "degrees, width of the picture on the sky; only to skip astrometry.net", ""),
                 ("rotation", "degrees clockwise, as astrometry.net reports it; only to skip astrometry.net", ""),
-                ("flip", "true or false; true shows a mirror-image photo flipped", ""))
+                ("flip", "true or false; set automatically when your Pi finds a mirror-image photo; false keeps a photo unflipped", ""))
 
 
 def blank(v):
@@ -287,12 +267,12 @@ def _api_url(u):
 
 def servers_for(choice):
     """The astrometry.net servers to try, in order, as (name, api url, key).
-    choice: 'nova' (default), 'local', 'auto' (local first, then nova) or a URL."""
-    choice = (choice or os.environ.get("ASTROMETRY_SERVER") or "nova").strip()
+    choice: 'local' (only your Pi; the default once tools/local_server.txt exists), 'nova', 'auto' (your Pi first, then nova) or an address."""
     nova = ("nova.astrometry.net", API, api_key())
     urls = [u.strip() for u in re.split(r"[\n,]+", _setting("ASTROMETRY_LOCAL_URL", "local_server.txt") or "") if u.strip() and not u.strip().startswith("#")]
     lkey = _setting("ASTROMETRY_LOCAL_KEY", "local_api_key.txt") or api_key()
     local = [(("your Pi (" if _is_cli(u) else "your server (") + re.sub(r"^ssh:", "", u) + ")", _api_url(u), lkey) for u in urls]   # one or more, tried in order
+    choice = (choice or os.environ.get("ASTROMETRY_SERVER") or ("local" if local else "nova")).strip()   # your own Pi only, once it is set up; nova only when you ask for it
     c = choice.lower()
     if c in ("nova", "nova.astrometry.net"):
         return [nova]
@@ -327,8 +307,10 @@ def solve(path, key, hint, log, api=API, name="astrometry.net", wait=15):
     else:
         raise RuntimeError(f"Timed out waiting for {name}.")
     c = requests.get(f"{api}/jobs/{job}/calibration/", timeout=60).json()
-    log(f"  Solved: RA {c['ra']:.4f}, Dec {c['dec']:.4f}, {c['pixscale']:.2f} arcsec/px, rotation {c['orientation']:.1f}, parity {c.get('parity')}")
-    return c["ra"], c["dec"], c["pixscale"], c["orientation"], c.get("parity")
+    rot = c["orientation"] % 360
+    log(f"  Solved: RA {c['ra']:.4f}, Dec {c['dec']:.4f}, {c['pixscale']:.2f} arcsec/px, rotation {rot:.1f}. (nova reported parity {c.get('parity')}; it is not used, "
+        "so a mirrored photo is not detected: solve it on your Pi to check, or set \"flip\" yourself.)")
+    return c["ra"], c["dec"], c["pixscale"], rot, None
 
 
 _CLI = ('set -e; d=$(mktemp -d); trap \'rm -rf "$d"\' EXIT; cat > "$d/in.jpg"; cd "$d"; '
@@ -374,8 +356,11 @@ def solve_cli(path, where, hint, log, name="your local solver"):
         raise RuntimeError(f"{name} could not solve this image. Add a 'hint' object name, or set ra, dec and width_deg yourself.")
     v = dict(l.split(None, 1) for l in out.splitlines() if len(l.split(None, 1)) == 2)
     ra, dec, ps, rot = float(v["ra_center"]), float(v["dec_center"]), float(v["pixscale"]), float(v["orientation"])
-    log(f"  Solved: RA {ra:.4f}, Dec {dec:.4f}, {ps:.2f} arcsec/px, rotation {rot:.1f}, parity {v.get('parity')}")
-    return ra, dec, ps, rot, v.get("parity")
+    rot %= 360   # solve-field gives -180 to 180; the catalog uses 0 to 360 (the same angle)
+    par = {"1": 1, "-1": -1}.get(v.get("parity", "").strip())
+    note = {1: "normal", -1: "MIRROR IMAGE"}.get(par, "unknown")
+    log(f"  Solved: RA {ra:.4f}, Dec {dec:.4f}, {ps:.2f} arcsec/px, rotation {rot:.1f}, parity {par} ({note})")
+    return ra, dec, ps, rot, par
 
 
 def solve_any(path, servers, hint, log):
@@ -463,7 +448,7 @@ def add_other(image, m, category, max_size, log):
     return entry
 
 
-def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirror="ask", servers=None):
+def add_photo(image, meta, key=None, max_size=2400, log=print, servers=None):
     image = Path(image)
     m = {k: v for k, v in meta.items() if not blank(v)}
     if "story" not in m and "notes" in m:
@@ -483,6 +468,7 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
     pid = slug(m.get("id") or title)
     web = im.copy(); web.thumbnail((max_size, max_size))   # thumbnail() only shrinks, never enlarges
     thumb = im.copy(); thumb.thumbnail((400, 400))
+    parity = None
     if all(k in m for k in ("ra", "dec", "width_deg")):
         ra, dec, width, rot = m["ra"], m["dec"], m["width_deg"], m.get("rotation", 0.0)
     else:
@@ -503,37 +489,11 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
             ra, dec, ps, rot, parity = solve_any(sp, servers, hint, log)
         width = ps * small.width / 3600
     flip = str(m.get("flip", "")).lower() in ("1", "true", "yes")
-    declined = str(m.get("flip", "")).lower() in ("0", "false", "no")   # "flip": false in the JSON file means you already decided
-    if check:   # optional extra (--check): do the stars in the picture agree with the position and rotation from astrometry.net?
-        try:
-            import orient   # imported only here; needs numpy
-        except ImportError:
-            orient = None
-            log("  Star check skipped: it needs numpy ('pip install numpy').")
-        if orient is not None:
-            try:
-                r = orient.verify(im, ra, dec, width, width * im.height / im.width)
-                verdict, why = orient.decide(r, (-rot) % 360, flip)
-                if verdict == "ok":
-                    log(f"  Star check: orientation confirmed ({why}).")
-                elif verdict == "fix" and r["mirror"] != flip and "flip" not in m:
-                    choice = ask_mirror(why, mirror)
-                    if choice == "flip":
-                        flip = True
-                        log("  You chose: show it flipped on the Cosmos tab.")
-                    elif choice == "decline":
-                        declined = True
-                        log("  You chose: show it as it is (it will not line up with the stars).")
-                    else:
-                        raise SkipPhoto("skipped so that you can review it")
-                elif verdict == "fix":
-                    log(f"  WARNING: the star check disagrees with the rotation from astrometry.net ({why}). Look at the photo in the Cosmos tab; you can set rotation yourself.")
-                else:
-                    log(f"  Star check: {why}; orientation not verified.")
-            except SkipPhoto:
-                raise
-            except Exception as e:
-                log(f"  Star check skipped ({e})")
+    declined = str(m.get("flip", "")).lower() in ("0", "false", "no")   # "flip": false in the JSON file means: never flip this one
+    if parity == -1 and not flip and not declined:
+        flip = True
+        log('  Mirror image found (parity -1): saved "flip": true, so the Cosmos tab shows it flipped. Your JPEG is not changed. '
+            'To keep it unflipped, put "flip": false in its JSON file and add it again.')
     obj, how = find_object([m.get("designation"), m.get("hint"), title], ra, dec, max(width, width * im.height / im.width))
     if obj:
         log(f"  Catalog match ({how}): {obj[0]}, {TYPES.get(obj[1], 'Other')}" + (f", Messier {obj[5]}" if obj[5] else "") + (f", Caldwell {obj[6]}" if obj[6] else ""))
@@ -555,7 +515,7 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, check=False, mirr
     if flip:
         entry["flip"] = True
     elif declined:
-        entry["flip"] = False   # reviewed and declined: the page does not flip it, and the check tool will not ask again
+        entry["flip"] = False   # you asked for no flip: the page does not flip it, and --recheck leaves it alone
     cp = ROOT / "catalog.json"
     cat = [c for c in json.loads(cp.read_text()) if c["id"] != pid] + [entry]
     cp.write_text(json.dumps(cat, indent=1))
@@ -614,6 +574,43 @@ def build_pages():
     return len(keep)
 
 
+def recheck(which, servers, log=print):
+    """Solve photos that are already in the catalog (from their web copies) on your own solver and mark mirror images with flip."""
+    cli = [sv for sv in servers if _is_cli(sv[1])]
+    if not cli:
+        raise RuntimeError("--recheck needs your own solver (the Pi): put it in tools/local_server.txt (see README).")
+    cp = ROOT / "catalog.json"
+    cat = json.loads(cp.read_text())
+    todo = [e for e in cat if (e.get("category") or "deepsky") == "deepsky" and e.get("image") and (which == "all" or e["id"] == which)]
+    if not todo:
+        raise RuntimeError("No such deep-sky photo." if which != "all" else "No deep-sky photos in the catalog.")
+    changed = bad = 0
+    for e in todo:
+        log(f"{e['id']}:")
+        f = ROOT / e["image"]
+        if not f.exists():
+            log("  The photo file is not in this folder; skipped."); continue
+        im = Image.open(f).convert("RGB"); im.thumbnail((2000, 2000))
+        hint = None
+        if e.get("ra") is not None:
+            hint = (e["ra"], e["dec"])   # the position already in the catalog speeds the solve up
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                sp = Path(tmp) / "solve.jpg"; im.save(sp, quality=90)
+                ra, dec, ps, rot, par = solve_any(sp, cli, hint, log)
+        except RuntimeError as ex:
+            bad += 1; log(f"  FAILED: {ex}"); continue
+        if par == -1 and "flip" not in e:
+            e["flip"] = True; changed += 1
+            log('  Mirror image: saved "flip": true.')
+        elif par == -1 and e.get("flip") is False:
+            log('  Mirror image, but you set "flip": false, so it is left as it is.')
+        elif par == 1 and e.get("flip") is True:
+            log('  WARNING: the catalog says "flip": true, but the solver says this photo is a normal view. Look at it in the Cosmos tab; remove "flip" if it is wrong.')
+    cp.write_text(json.dumps(cat, indent=1))
+    log(f"Checked {len(todo) - bad} photos, marked {changed} as mirror images, {bad} could not be solved.")
+
+
 def sidecar(image):
     p = Path(image).with_suffix(".json")
     if not p.exists():
@@ -633,16 +630,18 @@ def main():
     a.add_argument("--rebuild-pages", action="store_true", help="rebuild the share pages in p/ for every photo (done automatically whenever you add or remove photos)")
     a.add_argument("--remove-samples", action="store_true", help="remove all sample photographs (ids starting with sample-)")
     a.add_argument("--exposure-seconds", dest="total_integration_time", help=argparse.SUPPRESS)
-    a.add_argument("--max-size", type=int, default=2400); a.add_argument("--push", action="store_true"); a.add_argument("--check", action="store_true", help="run the optional star check that looks for mirrored photos (needs numpy)"); a.add_argument("--no-check", action="store_true", help=argparse.SUPPRESS)
-    a.add_argument("--mirror", choices=["ask", "flip", "decline", "skip"], default="ask", help="what to do with a photo the star check finds mirrored (used with --check; default: ask)")
+    a.add_argument("--max-size", type=int, default=2400); a.add_argument("--push", action="store_true")
+    a.add_argument("--recheck", nargs="?", const="all", metavar="ID", help="solve photos already in the catalog on your Pi and mark mirror images with flip (one id, or all deep-sky photos)")
     a.add_argument("--notes", help=argparse.SUPPRESS)
-    a.add_argument("--server", metavar="WHICH", help="where to plate-solve: nova (default), local (your own server), auto (local first, then nova) or a server address")
+    a.add_argument("--server", metavar="WHICH", help="where to plate-solve: local (only your Pi; the default once tools/local_server.txt exists), nova (nova.astrometry.net), auto (your Pi first, then nova) or an address such as ssh:pi@host")
     for f in FIELDS:
         a.add_argument("--" + f.replace("_", "-"), dest=f)
     o = a.parse_args()
     try:
         if o.rebuild_pages and not (o.image or o.all or o.remove or o.remove_samples or o.template or o.list):
             return print(f"Rebuilt {build_pages()} share pages in p/.")
+        if o.recheck:
+            return recheck(o.recheck, servers_for(o.server))
         if o.list:
             for c in json.loads((ROOT / "catalog.json").read_text()):
                 print(f"{c['id']:30} {c['title']}")
@@ -668,26 +667,21 @@ def main():
                 if not files:
                     sys.exit(f"No photos found in {IMPORT}.")
                 (IMPORT / "done").mkdir(exist_ok=True)
-                failed = skipped = 0
+                failed = 0
                 for p in files:
                     print(f"{p.name}:")
                     try:
-                        add_photo(p, {**sidecar(p), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror, servers=servers)
+                        add_photo(p, {**sidecar(p), **cli}, key, o.max_size, servers=servers)
                         for q in (p, p.with_suffix(".json")):
                             if q.exists():
                                 shutil.move(str(q), str(IMPORT / "done" / q.name))
-                    except SkipPhoto as e:
-                        skipped += 1; print(f"  SKIPPED: {e}. It stays in import/.")
                     except (RuntimeError, OSError, requests.RequestException) as e:
                         failed += 1; print(f"  FAILED: {e}")
-                print(f"Done. {len(files) - failed - skipped} added, {skipped} skipped for review, {failed} failed. Finished photos were moved to import/done/.")
+                print(f"Done. {len(files) - failed} added, {failed} failed. Finished photos were moved to import/done/.")
             else:
                 if not o.image:
                     a.error("give a photo, or use --all, --template, --list or --remove")
-                try:
-                    add_photo(o.image, {**sidecar(o.image), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror, servers=servers)
-                except SkipPhoto as e:
-                    sys.exit(f"Skipped: {e}. Nothing was added.")
+                add_photo(o.image, {**sidecar(o.image), **cli}, key, o.max_size, servers=servers)
         if not (o.list or o.template):
             build_pages()
         if o.push:

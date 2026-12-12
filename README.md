@@ -7,18 +7,17 @@ Folder map:
 - `catalog.json`: the list of photographs (this is the database)
 - `photos/` and `photos/thumbs/`: the web-sized photos and thumbnails (made by the script)
 - `data/`: star, constellation and Milky Way data
-- `tools/`: the import script (`add_photo.py`), the Moon, Sun and planet calculations (`skycalc.py`), an optional orientation check (`check_orientation.py`, which uses the helper module `orient.py`; you never run `skycalc.py` or `orient.py` yourself), a local preview server and the object catalog (run on your computer only)
+- `tools/`: the import script (`add_photo.py`), the Moon, Sun and planet calculations (`skycalc.py`, which you never run yourself), a local preview server and the object catalog (run on your computer only)
 - `import/`: your drop folder for new photos (never uploaded to the website or GitHub)
 - `CNAME`: tells GitHub Pages to use cosmos.ckyr.us (only needed for GitHub hosting)
 
 ## 1. One-time setup
 
-1. Install Python 3, then run `pip install requests pillow`. Two optional extras: `pip install astronomy-engine` (calculates the phase, distance and so on for Moon, Sun and planet photos) and `pip install numpy` (the optional orientation check). On Windows, time zone names such as America/New_York also need `pip install tzdata`.
-2. Get a free astrometry.net API key: sign in at https://nova.astrometry.net and open the API page of your account.
-3. Give the script the key, either way:
+1. Install Python 3, then run `pip install requests pillow`. One optional extra: `pip install astronomy-engine` (calculates the phase, distance and so on for Moon, Sun and planet photos). On Windows, time zone names such as America/New_York also need `pip install tzdata`.
+2. Set up plate solving, which finds where in the sky each deep-sky photo points. The best way is your own Raspberry Pi (section 9): it is fast, never down, and it is the only way the script can tell that a photo is a mirror image of the sky and flip it for you. When `tools/local_server.txt` exists the script uses only your Pi, and gives an error if the Pi cannot be reached. It never switches to nova by itself: you choose nova with `--server nova`.
+3. Get a free astrometry.net API key for nova.astrometry.net (the alternative you choose with `--server nova`, or your only solver until the Pi is ready): sign in at https://nova.astrometry.net and open the API page of your account. Give the script the key, either way:
    - Save it as the only line of a text file named `tools/api_key.txt` (ignored by git, so it never goes to GitHub), or
    - Set the environment variable `ASTROMETRY_API_KEY`. Mac or Linux: `export ASTROMETRY_API_KEY=your_key`. Windows PowerShell: `setx ASTROMETRY_API_KEY "your_key"`, then open a new terminal.
-4. Optional: if nova.astrometry.net is slow or down, you can install the astrometry.net solver on a Raspberry Pi and choose it with `--server` (section 9: "Solving on your own Raspberry Pi").
 
 ## 2. Add photographs
 
@@ -109,7 +108,7 @@ Open it in any text editor. Leave out or empty any field you don't need: empty f
 | `object_type`, `messier`, `caldwell` | Normally filled in automatically (see below). Set them to override. |
 | `constellation` | Optional text. |
 | `ra`, `dec`, `width_deg`, `rotation` | Skip astrometry.net and use your own position. `ra` and `dec` are in decimal degrees (J2000), `width_deg` is the width of the image on the sky, and `rotation` is the angle astrometry.net reports for the picture: the page turns the photo clockwise by this many degrees from the north-up position. `ra`, `dec` and `width_deg` must all be given. |
-| `flip` | `true` shows the photo flipped on the Cosmos tab because it is a mirror image of the sky; `false` shows it as it is (you decided not to flip it). Leave it out for normal photos. The optional star check can find mirror images and ask you what to do (see "Rotation, mirrored photos and the optional star check"). The JPEG itself is never changed. |
+| `flip` | `true` shows the photo flipped on the Cosmos tab because it is a mirror image of the sky; `false` means never flip it. Leave it out normally: when your Pi solves a photo and finds it is a mirror image, the script saves `"flip": true` by itself. Put `"flip": false` only to override that. The JPEG itself is never changed. |
 
 Details also appear on the site automatically: the field of view (the arc on the sky) comes from the solve, and the position is shown in right ascension and declination.
 
@@ -126,9 +125,8 @@ Every field above can also be given on the command line, with `--` and dashes in
 | `python3 tools/add_photo.py --remove-samples` | Removes all the sample photos. |
 | `python3 tools/add_photo.py --rebuild-pages` | Rebuilds the share pages in `p/` that give links their preview in chat apps (done automatically when you add or remove photos). |
 | `--max-size 2400` | Longest side of the web copy in pixels (default 2400). |
-| `--check` | Also run the optional star check on each new photo, which looks for mirrored photos (needs numpy; see "Rotation, mirrored photos and the optional star check"). Off by default. |
-| `--mirror ask` (or `flip`, `decline`, `skip`) | Used with `--check`: what to do with a photo the star check finds mirrored. The default is to ask you. The other three answer in advance for a whole batch. |
-| `--server nova` (or `local`, `auto`, or an address) | Where to plate-solve. `nova` (the default) is nova.astrometry.net. `local` is your own Pi (section 9). `auto` tries your Pi first and uses nova if it does not answer. `ssh:pi@raspberrypi.local` or a web address also works. You can also set the environment variable `ASTROMETRY_SERVER` to make your choice the default. |
+| `--server local` (or `nova`, `auto`, or an address) | Where to plate-solve. `local` (the default once `tools/local_server.txt` exists) uses only your Pi, with an error if it is off (section 9). `nova` uses nova.astrometry.net (mirror images are then not detected). `auto` tries your Pi first and uses nova if the Pi cannot be reached or cannot solve the photo, for when you do not mind which one is used. `ssh:pi@raspberrypi.local` or a web address also works. The environment variable `ASTROMETRY_SERVER` sets your own default. |
+| `--recheck` (or `--recheck ID`) | Solves the deep-sky photos already in the catalog (from their web copies, with the position already in the catalog as a hint) on your Pi, and saves `"flip": true` for any that are mirror images. A photo with `"flip": false` is left alone. Needs your Pi (section 9). Use it once after setting up the Pi, to check your older photos. |
 | `--push` | After the change, runs `git add -A`, `git commit` and `git push` (needs the setup in section 6). It does not pull first, so if GitHub rejects the push, follow Option 2 in "Publishing updates" (section 6). |
 
 ### Photo ids, editing and adding more photos of the same object
@@ -170,18 +168,14 @@ You can add a field that the photo does not have yet in the same way, with the s
 3. Include every field again. The entry is rebuilt from the JSON file, so anything you leave out (location, story, distance and so on) is lost, except what is filled in automatically.
 4. Run `python3 tools/add_photo.py --all`. The old image and thumbnail are overwritten, and the photo is solved again.
 
-### Rotation, mirrored photos and the optional star check
-**Rotation needs nothing from you.** The angle astrometry.net reports is applied by the page as a clockwise turn from the north-up position (checked against the star patterns of real photos), so normal photos line up on their own.
+### Rotation and mirrored photos
+**Rotation needs nothing from you.** The angle the solver reports is applied by the page as a clockwise turn from the north-up position (checked against the star patterns of real photos), so normal photos line up on their own. It is stored as 0 to 360 degrees.
 
-**Mirrored photos are rare.** astrometry.net can solve a picture that is a mirror image of the sky, for example one that was flipped while editing, but the script does not act on that. If you know a photo is mirrored, put `"flip": true` in its JSON file or in its entry in `catalog.json`, and the page flips it when it draws it on the Cosmos tab. Use `"flip": false` to record that you looked and chose not to flip it. Your JPEG is never flipped or edited.
+**Mirrored photos are detected by the solver.** A picture can be a mirror image of the sky, for example when it was flipped while editing. The solver tells you which it is: "parity" 1 means a normal view, -1 means a mirror image. When your Pi solves a photo and finds parity -1, the script saves `"flip": true` in the catalog and the Cosmos tab draws the photo flipped so its stars line up. The log says so. Your JPEG is never flipped or edited, and the Gallery shows it as it is. To keep a photo unflipped anyway, put `"flip": false` in its JSON file before adding it (or in its entry in `catalog.json`).
 
-**The star check is an optional extra.** It is off by default, so importing stays simple. It needs numpy (`pip install numpy`). It compares the stars in your photo with a star catalogue (about 41,000 stars down to magnitude 8) and tries every rotation, with and without mirroring. Run it in one of two ways:
-- `python3 tools/check_orientation.py` checks the photos already in the catalog. Add `--fix` to be asked about each photo that looks mirrored, or `--id ID` to check one photo.
-- `python3 tools/add_photo.py --all --check` also checks each new photo as it is added.
+Two limits: only the Pi's solver is used for this. If a photo is solved by nova (you chose `--server nova`, or `auto` fell back to it), the script logs nova's parity but does not act on it, because nova's sign convention has not been verified. And a photo that you give `ra`, `dec` and `width_deg` yourself is not solved, so nothing is detected: set `flip` yourself if you know it is mirrored.
 
-For each photo it says "ok", "fix" or "unknown". **"Unknown" is normal and common.** The catalogue only holds bright stars (about one per square degree), so a frame one or two degrees wide often has fewer than the three matching stars needed, or the stars were reduced during processing. Nothing is changed for those photos. Only photos with enough bright stars get a verdict.
-
-When the check finds a mirror image, the script stops and asks. You choose **a** to show it flipped (it saves `"flip": true`), **b** to decline (it saves `"flip": false` so you are not asked again), or **c** to skip the photo for now so you can review it (it stays in `import/` and nothing is added to the catalog). If there is no keyboard to ask, the photo is skipped. To answer in advance for a whole batch, use `--mirror flip`, `--mirror decline` or `--mirror skip` together with `--check`, or put `"flip": true` or `"flip": false` in the photo's JSON file.
+To check the photos already in your catalog, run `python3 tools/add_photo.py --recheck` once (or `--recheck ID` for one photo). Photos with no `flip` entry are normal, or were never checked.
 
 If the page ever shows a photo turned the wrong way, compare it with a wide-field picture of the same area and send Claude the `rotation` value and what you see.
 
@@ -190,8 +184,11 @@ astrometry.net only provides the position, so the script gets the object type an
 
 Distance is not looked up automatically, so enter `distance_ly` yourself.
 
+### What the solved line means
+After a solve the script prints, for example, `Solved: RA 322.5137, Dec 12.1672, 2.53 arcsec/px, rotation 215.5, parity 1 (normal)`. RA and Dec are where the middle of the photo points, in degrees. arcsec/px is how much sky one pixel covers. Rotation is how far the photo is turned from north-up, in degrees (0 to 360, clockwise as the Cosmos tab draws it); it is stored in the catalog and used to draw the photo at the right angle. Parity says whether the photo is a normal view of the sky (1) or a mirror image of it (-1). It is not stored; when it is -1 the script saves `"flip": true` for you (see "Rotation and mirrored photos").
+
 ### If a solve fails
-Add the object name as `hint`, or give `ra`, `dec` and `width_deg` yourself. Heavy star removal and very tight crops can make solving fail. If a photo looks mirrored or turned the wrong way in the Cosmos tab, see "Rotation, mirrored photos and the optional star check" below.
+Add the object name as `hint`, or give `ra`, `dec` and `width_deg` yourself. Heavy star removal and very tight crops can make solving fail. If a photo looks mirrored or turned the wrong way in the Cosmos tab, see "Rotation and mirrored photos" above.
 
 ## 3. Remove photographs
 Run `python3 tools/add_photo.py --list` to see the ids, then `python3 tools/add_photo.py --remove ID`. The site comes with ten sample photographs (ids starting with `sample-`) that show how every field looks. Remove them all in one go with:
@@ -348,7 +345,7 @@ How it works: chat apps do not run the site's scripts, so `add_photo.py` writes 
 **Byline.** The name in "photos by ..." links to the Instagram page https://www.instagram.com/the.autobiography.of.light/ (opens in a new tab), so visitors can get in touch there. To change the link, look for `instagram.com` in `index.html`.
 
 ## 9. Solving on your own Raspberry Pi (instead of nova.astrometry.net)
-nova.astrometry.net is free but sometimes slow or down. You can install the astrometry.net solver (the `solve-field` program) on your Raspberry Pi instead. `add_photo.py` sends each photo to the Pi over SSH, the Pi solves it in seconds, and only the position comes back. Nothing runs all the time, so there is no port to choose, no docker, no systemd service and no Cloudflare setup: SSH is the only connection. The website itself is not affected.
+nova.astrometry.net is free but sometimes slow or down. You can install the astrometry.net solver (the `solve-field` program) on your Raspberry Pi instead. `add_photo.py` sends each photo to the Pi over SSH, the Pi solves it in seconds, and only the position comes back. This is the recommended way to use the script: the Pi is the default solver once `tools/local_server.txt` exists, nova.astrometry.net is there when you ask for it with `--server nova`, and only the Pi's answer tells the script whether a photo is a mirror image (it then saves `"flip": true` by itself). Nothing runs all the time, so there is no port to choose, no docker, no systemd service and no Cloudflare setup: SSH is the only connection. The website itself is not affected.
 
 (The astrometry.net project also has a full web service in docker, the same software as nova. It is a trial setup that is hard to build on a Pi, and this section replaces it. `--server http://ADDRESS` still works with such a server, if you ever run one.)
 
@@ -356,30 +353,51 @@ nova.astrometry.net is free but sometimes slow or down. You can install the astr
 Run these on the Pi (over SSH). They use the astrometry.net packages of Debian and Raspberry Pi OS, so nothing is compiled:
 ```
 sudo apt update
-sudo apt install astrometry.net python3-astropy astrometry-data-tycho2
+sudo apt install astrometry.net python3-astropy
 ```
-- `astrometry.net` is the solver. `python3-astropy` is a helper it needs for reading star lists. If the first install complains about a missing helper, install `python3-astropy` as written above.
-- `astrometry-data-tycho2` is the star maps (the "index files"), about 250 MB, which the package downloads from data.astrometry.net while installing. It covers photos from about 0.4 degrees wide upward, so it handles everything from smart telescopes (about 1 to 2.5 degrees) to wide DSLR frames. The files go in `/usr/share/astrometry` and are found automatically.
-- Test it on the Pi with any photo of the sky: `solve-field --overwrite --no-plots photo.jpg`. A solved photo prints "Field center" and "up is ... degrees E of N".
+`astrometry.net` is the solver, and `python3-astropy` is a helper it needs for reading star lists. The packages do not include the star maps you want, so the next section adds them. (There is also a Debian package `astrometry-data-tycho2` with older copies of the Tycho-2 maps. Do not install it: the 4100 series below replaces it. If you did, remove it with `sudo apt remove astrometry-data-tycho2 astrometry-data-tycho2-07 astrometry-data-tycho2-08 astrometry-data-tycho2-09 astrometry-data-tycho2-10-19`.)
 
-### Which index files, and how to add more
-Index files are the star maps the solver matches your photo against, and each covers a range of sizes. astrometry.net's rule of thumb is to have files whose "quad size" is about 10% to 100% of your photo's width.
+### Index files: the 4100 series and the 5200 LIGHT series
+Index files are the star maps the solver matches your photo against. astrometry.net recommends two series, and together they cover everything from a very small field to the whole sky:
+- **4100 series** (Tycho-2 stars), scales 07 to 19, for photos wider than about 0.4 degrees. 13 files, about 355 MB in all.
+- **5200 LIGHT series** (Tycho-2 plus Gaia stars), scales 00 to 06, for narrower photos. This series only goes up to scale 06; for wider photos you need the 4100 series, so install both. (A "scale -1" file also exists in the 5200 series; it is huge and only for tiny fields such as JWST images, so skip it.)
 
-**What `astrometry-data-tycho2` installs** (Tycho-2 star maps, in the folder `/usr/share/astrometry`):
-| File | Quad size | Size on disk | Good for photos about |
-|---|---|---|---|
-| `index-tycho2-07` | 22 to 30 arcminutes | 141 MB | 0.4 to 5 degrees wide |
-| `index-tycho2-08` | 30 to 44 arcminutes | 79 MB | 0.5 to 7 degrees |
-| `index-tycho2-09` | 44 to 60 arcminutes | 41 MB | 0.7 to 10 degrees |
-| `index-tycho2-10` to `-19` | 60 arcminutes up to 2000 | a few MB in all | 1 degree up to the whole sky |
+Download them on the Pi into `/usr/share/astrometry`, the folder the solver reads (it uses every `index-*.fits` file in it, with no setup and no restart):
+```
+cd /usr/share/astrometry
+for n in 07 08 09 10 11 12 13 14 15 16 17 18 19; do
+  sudo wget -nc https://data.astrometry.net/4100/index-41$n.fits
+done
+sudo wget -r -l1 --no-parent -nd -nc -A "index-5200-0[0-6]*.fits" https://portal.nersc.gov/project/cosmo/temp/dstn/index-5200/LITE/
+```
+The 4100 files are named `index-4107.fits` to `index-4119.fits`. The 5200 LIGHT scales 00 to 06 can come as one file per scale or in several pieces per scale (the names then end in a number); the last command takes all of them. If it downloads nothing, open that web address in a browser, look at the real file names, and download scales 00 to 06 one by one with `sudo wget -nc URL`. These are large downloads, so run them somewhere stable (or inside `tmux`). Check what you have with `ls -lh /usr/share/astrometry`.
 
-That is about 250 MB, and it covers everything from smart telescopes (about 1 to 2.5 degrees) to wide DSLR frames. See exactly what you have with `ls -lh /usr/share/astrometry`. The solver reads every file in that folder by itself, so adding a file there is all it takes, with no setup and no restart.
+### What sizes of photo these files can solve
+Each scale holds "quads", small shapes made of four stars, of a certain size. astrometry.net's rule of thumb is to have quads that are about 10% to 100% of the width of your photo. So a scale solves photos from about its smallest quad size up to about ten times its largest quad size. This table applies that rule (the photo width is the width of the picture on the sky, not in pixels):
 
-**If a narrow photo fails to solve** (below about 0.5 degrees, for example a tight crop or a long focal length), add smaller scales. Two ways:
-- *Easiest, with apt* (2MASS star maps, which the package downloads for you, covering 2 arcminutes and up). Add scales one at a time, starting with the one just below your smallest: `sudo apt install astrometry-data-2mass-05` (11 to 16 arcminutes), then `-04`, `-03` and so on down to `-00` if needed.
-- *The 5200 series* (Tycho-2 plus Gaia, scales 00 to 06, the LIGHT version) from https://data.astrometry.net. Open the 5200 folder in a browser to see the exact file names, then on the Pi run `sudo wget -P /usr/share/astrometry URL` once per file you want.
+| Index file | Quad size | Photo width it solves |
+|---|---|---|
+| 5200 scale 00 | 2 to 2.8 arcmin | 2 to 28 arcmin (0.03 to 0.5 degrees) |
+| 5200 scale 01 | 2.8 to 4 arcmin | 2.8 to 40 arcmin (0.05 to 0.7 degrees) |
+| 5200 scale 02 | 4 to 5.6 arcmin | 4 to 56 arcmin (0.07 to 0.9 degrees) |
+| 5200 scale 03 | 5.6 to 8 arcmin | 5.6 to 80 arcmin (0.09 to 1.3 degrees) |
+| 5200 scale 04 | 8 to 11 arcmin | 8 to 110 arcmin (0.13 to 1.8 degrees) |
+| 5200 scale 05 | 11 to 16 arcmin | 11 to 160 arcmin (0.18 to 2.7 degrees) |
+| 5200 scale 06 | 16 to 22 arcmin | 16 to 220 arcmin (0.27 to 3.7 degrees) |
+| 4107 | 22 to 30 arcmin | 22 to 300 arcmin (0.4 to 5 degrees) |
+| 4108 | 30 to 44 arcmin | 0.5 to 7 degrees |
+| 4109 | 44 to 60 arcmin | 0.7 to 10 degrees |
+| 4110 | 60 to 85 arcmin | 1 to 14 degrees |
+| 4111 | 85 to 120 arcmin | 1.4 to 20 degrees |
+| 4112 to 4119 | 2 degrees up to 33 degrees | 2 degrees up to the whole sky |
 
-Do not add the ultraviolet series (6000 and 6100). Remove a file you no longer want with `sudo rm`. More files make each solve a little slower, so add only what you need.
+(The quad sizes for scales 10 and above follow the steady steps of about 1.4 times per scale; the first ten match what the astrometry.net Debian packages list.)
+
+In short: **with both series installed you can solve any photo from about 2 arcminutes (0.03 degrees) wide up to the whole sky.** Your Vaonis Vespera Pro photos, about 1 to 2.2 degrees wide, are matched by 5200 scales 04 to 06 and 4107 to 4111, so each has several files to choose from, which makes solving fast and reliable.
+
+Arcseconds per pixel follow from the width: arcsec per pixel = width in degrees x 3600 / width in pixels. The script sends the solver a copy at most 2000 pixels wide, so a photo 1.4 degrees wide comes out at about 2.5 arcsec per pixel, like your Messier 15. The practical limits are not the pixel size but the stars: a photo needs at least about 10 to 20 clear stars. Very small fields of empty sky, heavy star removal and strong blur can fail even where the table says they should work.
+
+If a photo fails on the Pi but works on nova, check its width against the table and make sure the matching files are in `/usr/share/astrometry`. More files make each solve a little slower, so do not add series you do not need (the 2MASS 4200 and ultraviolet 6000 and 6100 series are for infrared and ultraviolet photos). Remove a file you no longer want with `sudo rm`.
 
 ### Let your computer log in to the Pi without a password
 `--all` solves many photos in a row. The script reuses one SSH connection for the whole run (not on Windows), so even a password or key passphrase is asked for only once per run. A key is still the more secure choice: a password can be guessed or stolen, a key cannot. Passwords also work; skip this step if you prefer to type the password once per run. On your computer (Mac, Linux, or Windows PowerShell):
@@ -401,12 +419,13 @@ To solve on the same computer that runs the script (for example if you install a
 ### Run it
 | Command | What it does |
 |---|---|
-| `python3 tools/add_photo.py --all` | Same as before: uses nova.astrometry.net. |
-| `python3 tools/add_photo.py --all --server local` | Uses only your Pi. If it is off you get an error and nothing is added. |
-| `python3 tools/add_photo.py --all --server auto` | Tries your Pi first and uses nova.astrometry.net if the Pi cannot be reached or cannot solve the photo. Most useful day to day. |
+| `python3 tools/add_photo.py --all` | Uses only your Pi (the same as `--server local`). If the Pi cannot be reached or cannot solve a photo you get an error for that photo and nothing is added for it. The script never switches to nova by itself. |
+| `python3 tools/add_photo.py --all --server nova` | Uses nova.astrometry.net, when you decide to. Mirror images are not detected. |
+| `python3 tools/add_photo.py --all --server auto` | Optional: your Pi first, and nova if the Pi cannot be reached or cannot solve the photo. |
 | `python3 tools/add_photo.py PHOTO.jpg --server ssh:pi@192.168.1.50` | Uses a Pi you name, just this once. |
+| `python3 tools/add_photo.py --recheck` | Re-solves the photos already in the catalog on your Pi and flips the mirror images. |
 
-To make `auto` the default, set the environment variable `ASTROMETRY_SERVER=auto` (Mac or Linux: add `export ASTROMETRY_SERVER=auto` to your shell profile). A photo that already has `ra`, `dec` and `width_deg` is never sent anywhere. The `hint` (object name) is passed to the Pi too, and speeds up solving. If a photo fails on the Pi but works on nova, it probably needs smaller index files (above).
+To choose another default, set the environment variable `ASTROMETRY_SERVER` to `local`, `nova` or `auto` (Mac or Linux: add for example `export ASTROMETRY_SERVER=nova` to your shell profile). A photo that already has `ra`, `dec` and `width_deg` is never sent anywhere. The `hint` (object name) is passed to the Pi too, and speeds up solving. If a photo fails on the Pi but works on nova, it probably needs smaller index files (above).
 
 ### Away from home: SSH through your Cloudflare tunnel
 The tunnel you already run on the Pi can carry SSH, so the Pi can solve photos from anywhere. Here you open the Pi's SSH to the internet through Cloudflare, so do the protection steps too.
@@ -425,7 +444,7 @@ If you already ran `ssh-copy-id` for the home address, the same key works here. 
 ssh:pi@192.168.1.50
 ssh:pi@ssh.ckyr.us
 ```
-At home the first one answers in a second. Away from home it fails fast and the second is tried through Cloudflare. With `--server auto`, nova.astrometry.net is the last resort after both.
+At home the first one answers in a second. Away from home it fails fast and the second is tried through Cloudflare. If both fail you get an error; use `--server nova` yourself if you want nova instead (or `--server auto` to let the script do that).
 
 **4. Protect it.**
 - On the Pi, allow keys only: once your key works, set `PasswordAuthentication no` in `/etc/ssh/sshd_config`, then `sudo systemctl restart ssh`. Keep a second SSH window open while you do this, so a mistake does not lock you out.

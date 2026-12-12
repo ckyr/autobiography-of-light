@@ -1,9 +1,21 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<script>document.write('<base href="'+location.pathname.replace(/[^\/]*$/,'')+'">')</script>
+<script>document.write('<base href="'+location.pathname.replace(/p\/[^\/]*\/?$/,'').replace(/[^\/]*$/,'')+'">')</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>the autobiography of light</title>
 <meta name="description" content="Deep-sky photographs by Christos Kyratsous, placed where they sit in the cosmos.">
+<!--og-->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="the autobiography of light">
+<meta property="og:title" content="the autobiography of light">
+<meta property="og:description" content="Deep-sky photographs by Christos Kyratsous, placed where they sit in the cosmos.">
+<meta property="og:url" content="https://cosmos.ckyr.us/">
+<meta property="og:image" content="https://cosmos.ckyr.us/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://cosmos.ckyr.us/og.jpg">
+<!--/og-->
 <style>
 :root{--bg:#04060c;--ink:#e9e5d8;--dim:#8a95b0;--line:#1c2438;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
 *{box-sizing:border-box}
@@ -283,7 +295,7 @@ function dms(ra,dec){const t=Math.round(ra/15*3600)%86400,s=dec<0?'−':'+',a=Ma
 const tags=e=>[e.messier&&'Messier '+e.messier,e.caldwell&&'Caldwell '+e.caldwell].filter(Boolean).join(', ');
 // Lightbox
 const facts=r=>(r=r.filter(x=>x[1]),r.length?`<dl>${r.map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>`:''),sec=(h,b)=>b?`<h4>${h}</h4>${b}`:'';
-let lbPushed=false;const TITLE=document.title,BASE=new URL(document.baseURI).pathname,PHOTO_URL=e=>BASE+'p/'+encodeURIComponent(e.id)+'/';
+let lbPushed=false;const TITLE='the autobiography of light',BASE=new URL(document.baseURI).pathname,PHOTO_URL=e=>BASE+'p/'+encodeURIComponent(e.id)+'/';
 function openLB(e,fromLink){lbItem=e;$('#tip').style.display='none';const h=PHOTO_URL(e);if(fromLink){history.replaceState(null,'',h);lbPushed=false}else if(location.pathname!=h){history.pushState(null,'',h);lbPushed=true}document.title=e.title+' \u00b7 '+TITLE;const L=$('#lb-img'),c=catOf(e);L.style.backgroundImage=`url("${U(e,'image')}")`;L.setAttribute('aria-label',e.title);
  const story=String(e.story||'').split(/\n\s*\n/).filter(s=>s.trim()).map(s=>`<p>${esc(s)}</p>`).join(''),
   fov=e.width_deg?`${(+e.width_deg).toFixed(2)}° × ${(+e.height_deg).toFixed(2)}°`:'';

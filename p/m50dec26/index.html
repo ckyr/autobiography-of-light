@@ -1,14 +1,371 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<script>document.write('<base href="'+location.pathname.replace(/p\/[^\/]*\/?$/,'').replace(/[^\/]*$/,'')+'">')</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Heart-shaped cluster · the autobiography of light</title>
+<meta name="description" content="M50 · Open cluster · 2026-12-12 · Irvington, NY">
+<!--og-->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="the autobiography of light">
 <meta property="og:title" content="Heart-shaped cluster">
 <meta property="og:description" content="M50 · Open cluster · 2026-12-12 · Irvington, NY">
 <meta property="og:url" content="https://cosmos.ckyr.us/p/m50dec26/">
-<meta property="og:image" content="https://cosmos.ckyr.us/photos/thumbs/m50dec26.jpg?v=1797091212">
+<meta property="og:image" content="https://cosmos.ckyr.us/p/m50dec26/preview.jpg?v=1797091212">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="M50 · Open cluster · 2026-12-12 · Irvington, NY">
-<meta http-equiv="refresh" content="0;url=../../#photo/m50dec26">
-<script>location.replace("../../#photo/m50dec26")</script>
-</head><body><p><a href="../../#photo/m50dec26">Open the photograph</a></p></body></html>
+<meta name="twitter:image" content="https://cosmos.ckyr.us/p/m50dec26/preview.jpg?v=1797091212">
+<!--/og-->
+<style>
+:root{--bg:#04060c;--ink:#e9e5d8;--dim:#8a95b0;--line:#1c2438;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+button,select{font:inherit;color:inherit}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #9db4ff;outline-offset:3px}
+img,canvas,#lb-img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+header{position:fixed;inset:0 0 auto 0;z-index:5;display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:.4rem 1rem;padding:1rem 1.4rem;background:linear-gradient(#04060ce6,#04060c00);pointer-events:none}
+header>*{pointer-events:auto}
+h1{margin:0;font:italic 400 clamp(1.3rem,3.2vw,1.9rem)/1.1 var(--serif)}
+.by{margin:.25rem 0 0;font:.8rem/1.2 var(--serif);color:var(--dim)}
+.by a{color:inherit;text-decoration:underline;text-decoration-color:#4a5575;text-underline-offset:2px}.by a:hover,.by a:focus-visible{color:var(--ink)}
+nav{padding-top:.3rem}
+nav button{background:none;border:0;border-bottom:1px solid transparent;color:var(--dim);padding:.15rem 0;margin-left:1.3rem;cursor:pointer}
+nav button[aria-current=true]{color:var(--ink);border-color:var(--ink)}
+#glsky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#sky{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#fps{position:fixed;left:1.4rem;top:4.6rem;z-index:6;font:11px ui-monospace,Menlo,monospace;color:#9fb0d8;background:#0a0f1dcc;padding:.2rem .5rem;border-radius:3px}
+#sky.drag{cursor:grabbing}
+#ctl{position:fixed;left:1.4rem;bottom:1.1rem;z-index:4;display:flex;gap:1.2rem;flex-wrap:wrap;color:var(--dim);font-size:.85rem}
+#ctl label{display:flex;gap:.4rem;align-items:center;cursor:pointer}
+#ctl button{background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+#hint{position:fixed;right:1.4rem;bottom:1.1rem;z-index:4;color:var(--dim);font-size:.85rem;max-width:60vw;text-align:right;transition:opacity 1.5s}
+#tip{position:fixed;z-index:6;display:none;pointer-events:none;white-space:nowrap;background:#0a0f1df0;border:1px solid var(--line);border-radius:3px;padding:.2rem .55rem;font:italic .95rem var(--serif)}
+#pick{position:fixed;z-index:7;display:none;width:16rem;max-height:60vh;overflow:auto;background:#0a0f1df7;border:1px solid #2a3557;border-radius:4px;padding:.5rem}
+#pick p{margin:.1rem .3rem .4rem;color:var(--dim);font-size:.8rem}
+#pick button{display:flex;gap:.6rem;align-items:center;width:100%;background:none;border:0;padding:.3rem;cursor:pointer;text-align:left;border-radius:3px}
+#pick button:hover{background:#141c33}#pick img{width:52px;height:36px;object-fit:cover;flex:none}
+#pick span{font:.95rem/1.2 var(--serif)}#pick small{display:block;color:var(--dim);font:.75rem system-ui}
+#gal{position:fixed;inset:0;display:none;overflow:auto;padding:5.5rem 1.4rem 2.5rem}
+body[data-tab=gallery] #gal{display:block}
+body:not([data-tab=cosmos]) :is(#sky,#glsky,#fps,#ctl,#hint){display:none}
+.top{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.2rem;max-width:1400px;margin:0 auto 1rem}
+.search{flex:0 1 30rem}
+#count{color:var(--dim)}
+.search input{width:min(100%,30rem);background:#0a0f1d;border:1px solid var(--line);border-radius:3px;padding:.5rem .8rem;color:var(--ink);font:inherit}
+.search input::placeholder{color:#6c7894}
+.empty{grid-column:1/-1;color:var(--dim);margin:0}
+.bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem 1.5rem;margin:0 auto 1.2rem;max-width:1400px;color:var(--dim)}
+.filters{display:flex;gap:.6rem 1.2rem;flex-wrap:wrap}
+.cats{display:inline-flex;max-width:100%;overflow-x:auto;gap:2px;padding:3px;background:#0a0f1d;border:1px solid var(--line);border-radius:12px}
+.cats button{background:none;border:0;border-radius:9px;padding:.35rem .9rem;color:var(--dim);cursor:pointer;white-space:nowrap}
+.cats button:hover{color:var(--ink)}
+.cats button[aria-pressed=true]{background:#2c3447;color:#f6f3e8}
+.bar select{background:#0a0f1d;border:1px solid var(--line);border-radius:3px;padding:.25rem .5rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:1.6rem 1.2rem;max-width:1400px;margin:0 auto}
+.card{background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.card img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;background:#0a0f1d;border:1px solid var(--line)}
+.card:hover img{border-color:#5d6d95}
+.card b{display:block;margin-top:.45rem;font:400 1.1rem/1.25 var(--serif)}
+.card span{display:block;color:var(--dim);font-size:.82rem;line-height:1.4}
+.credit{max-width:1400px;margin:2.5rem auto 0;color:#56617d;font-size:.8rem}
+.credit a{color:inherit;text-decoration:underline;text-decoration-color:#3d4866}.credit a:hover{color:var(--dim)}
+#lb{position:fixed;inset:0;z-index:10;display:none;grid-template-columns:minmax(0,1fr) 24rem;gap:1.5rem;padding:1.2rem;background:#02040af5}
+#lb.open{display:grid}
+#lb .pic{min-height:0}#lb-img{width:100%;height:100%;background:center/contain no-repeat}
+#lb aside{overflow:auto;padding:3rem .6rem 1rem 0}
+#lb h2{margin:0 0 .2rem;font:400 1.7rem/1.15 var(--serif)}
+#lb .sub{color:var(--dim);margin:0 0 1rem}
+#lb h4{margin:1.4rem 0 .4rem;font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+#lb dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem;font-size:.9rem}
+#lb dt{color:var(--dim)}#lb dd{margin:0}
+#lb p{color:#c3c9d8;font-size:.92rem;margin:.5rem 0}
+#lb p.src{color:var(--dim);font-size:.78rem}
+#lb .btns{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:1.4rem}
+#lb .btns button{background:#0e1527;border:1px solid #2a3557;border-radius:3px;padding:.4rem .9rem;cursor:pointer}
+#lb .btns button:hover{border-color:#6c7fb3}
+@media(max-width:760px){#lb{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#lb aside{padding-top:0;max-height:48vh}#hint{display:none}}
+@media(prefers-reduced-motion:reduce){#hint{transition:none}}
+</style></head>
+<body data-tab="cosmos">
+<header><div><h1>the autobiography of light</h1><p class="by">photos by <a href="https://www.instagram.com/the.autobiography.of.light/" target="_blank" rel="noopener noreferrer" title="the.autobiography.of.light on Instagram">Christos Kyratsous</a></p></div>
+<nav><button id="t-cosmos" aria-current="true">Cosmos</button><button id="t-gallery">Gallery</button></nav></header>
+<canvas id="glsky" aria-hidden="true"></canvas>
+<canvas id="sky" aria-label="Interactive map of the cosmos with astrophotographs"></canvas>
+<div id="ctl"><label><input type="checkbox" id="o-photos" checked>Photos</label><label><input type="checkbox" id="o-lines" checked>Constellations</label><label><input type="checkbox" id="o-names" checked>Names</label><label><input type="checkbox" id="o-grid" checked>Grid</label><button id="reset">Reset view</button></div>
+<div id="hint">Drag to look around, scroll or pinch to zoom, click a photograph.</div>
+<div id="fps" hidden></div><div id="tip"></div><div id="pick"></div>
+<main id="gal"><div class="top"><div class="search"><input type="search" id="q" placeholder="Search by name, object, place, telescope or story" aria-label="Search photographs" autocomplete="off" spellcheck="false"></div><span id="count"></span></div>
+<div class="bar"><div class="cats" id="cats" role="group" aria-label="Collection"><button data-c="all" aria-pressed="true">All</button><button data-c="deepsky" aria-pressed="false">Deep Sky</button><button data-c="moon" aria-pressed="false">Moon</button><button data-c="solarsystem" aria-pressed="false">Solar System</button><button data-c="nightsky" aria-pressed="false">Night Sky</button></div>
+<span class="filters">
+<label id="l-cat">Catalog <select id="f-cat"><option value="all">All</option><option value="messier">Messier</option><option value="caldwell">Caldwell</option></select></label>
+<label id="l-type">Type <select id="f-type"></select></label>
+<label id="l-sub" hidden><span id="sub-name">Phase</span> <select id="f-sub"></select></label>
+<label>Sort <select id="sort"></select></label></span></div>
+<div class="grid" id="grid"></div>
+<p class="credit">Milky Way: NASA Scientific Visualization Studio, Deep Star Maps 2020. Stars and constellation figures: d3-celestial by Olaf Frohn (BSD-3-Clause). Object types and Messier and Caldwell numbers: OpenNGC (CC-BY-SA 4.0). Moon, Sun and planet values: Astronomy Engine by Don Cross (MIT licence). Background information: <a href="https://www.wikipedia.org" target="_blank" rel="noopener noreferrer">Wikipedia</a> and <a href="https://telescopius.com" target="_blank" rel="noopener noreferrer">Telescopius</a>. Light pollution (Bortle) values: <a href="https://lightpollutionmap.app" target="_blank" rel="noopener noreferrer">lightpollutionmap.app</a>. Coordinates are J2000.</p></main>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Photograph"><div class="pic"><div id="lb-img" role="img"></div></div><aside id="lb-info"></aside></div>
+<script>
+const V='6',QS=new URLSearchParams(location.search),D=Math.PI/180,$=s=>document.querySelector(s),SERIF='"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif',MIN=58;
+const cv=$('#sky'),ctx=cv.getContext('2d'),ptrs=new Map(),imgs={},calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let sky,cat=[],W,H,R,dpr=1,s0,c0,hits=[],badges=[],hovE=null,queued=false,useGL=false,glReady=false,hideT=0,pickHover=false,pickKey='',drag=null,pd=0,lbItem=null;
+const fpsEl=QS.has('fps')?$('#fps'):null;let fN=0,fT=performance.now(),fMs=0;if(fpsEl)fpsEl.hidden=false;
+function meter(ms){fN++;fMs+=ms;const t=performance.now();if(t-fT>500){fpsEl.textContent=`${Math.round(fN*1000/(t-fT))} redraws/s | ${(fMs/fN).toFixed(1)} ms per redraw | Milky Way: ${useGL?'GPU':'CPU'}`;fN=0;fMs=0;fT=t}}
+const view={ra:300,dec:35,fov:100},home={...view},opts={photos:true,lines:true,names:true,grid:true},clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const esc=s=>String(Array.isArray(s)?s.join(', '):s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U=(e,k)=>e[k]+(e.v?'?v='+e.v:'');
+function img(u){let i=imgs[u];if(!i){i=imgs[u]=new Image();i.onload=draw;i.src=u}return i.complete&&i.naturalWidth?i:null}
+// Stereographic projection centred on the view; east is to the left, as on the sky.
+function P(ra,dec){const dl=(ra-view.ra)*D,p=dec*D,cp=Math.cos(p),sp=Math.sin(p),cd=Math.cos(dl),den=1+s0*sp+c0*cp*cd;
+ if(den<.2)return null;const k=2*R/den;return[W/2-k*cp*Math.sin(dl),H/2-k*(c0*sp-s0*cp*cd)]}
+function path(rings){for(const ring of rings){let pen=false;for(const[a,b]of ring){const p=P(a,b);if(!p){pen=false;continue}pen?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);pen=true}}}
+const MWG=1.0;let mwT,mwW,mwH,hq=false,hqT=0;const offs=[];const mwI=new Image();
+mwI.onload=()=>{mwW=mwI.width;mwH=mwI.height;if(glUpload()){useGL=true;draw();return}const sw=1024,c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true}),T=new Uint8ClampedArray(mwW*mwH*4);
+ for(let x0=0;x0<mwW;x0+=sw){const w=Math.min(sw,mwW-x0);c.width=w;c.height=mwH;x.drawImage(mwI,x0,0,w,mwH,0,0,w,mwH);const d=x.getImageData(0,0,w,mwH).data;for(let y=0;y<mwH;y++)T.set(d.subarray(y*w*4,(y+1)*w*4),(y*mwW+x0)*4)}
+ mwT=T;draw()};mwI.src='data/milkyway.jpg?v='+V;
+// Draws the Milky Way photograph by inverting the projection for every pixel (rendered at low resolution, then scaled up).
+function drawMW(){if(!mwT)return;const sc=hq?clamp(Math.sqrt(1.6e6/(W*H)),.4,.9):.4,w=Math.ceil(W*sc),h=Math.ceil(H*sc),ki=hq?1:0;
+ let off=offs[ki];if(!off||off.width!=w||off.height!=h){off=offs[ki]=document.createElement('canvas');off.width=w;off.height=h}const offc=off.getContext('2d');
+ const id=offc.createImageData(w,h),o=id.data,bil=hq||view.fov<40;let n=0;
+ for(let j=0;j<h;j++){const eta=H/2-(j+.5)/sc;for(let i=0;i<w;i++,n+=4){const xi=W/2-(i+.5)/sc,rho=Math.hypot(xi,eta),c=2*Math.atan(rho/(2*R)),sc_=Math.sin(c),cc=Math.cos(c);
+  const ph=Math.asin(clamp(cc*s0+(rho?eta*sc_*c0/rho:0),-1,1)),dl=Math.atan2(xi*sc_,rho*c0*cc-eta*s0*sc_);
+  const ra=((view.ra+dl/D)%360+360)%360;o[n+3]=255;
+  if(bil){const fx=ra/360*mwW-.5,fy=(90-ph/D)/180*mwH-.5,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0,xa=((x0%mwW)+mwW)%mwW,xb=(xa+1)%mwW,ya=clamp(y0,0,mwH-1),yb=clamp(y0+1,0,mwH-1),
+    a=(ya*mwW+xa)*4,b=(ya*mwW+xb)*4,c2=(yb*mwW+xa)*4,d=(yb*mwW+xb)*4;
+   for(let q=0;q<3;q++)o[n+q]=Math.min(255,((mwT[a+q]*(1-tx)+mwT[b+q]*tx)*(1-ty)+(mwT[c2+q]*(1-tx)+mwT[d+q]*tx)*ty)*MWG)}
+  else{const k=(Math.min(mwH-1,Math.floor((90-ph/D)/180*mwH))*mwW+Math.floor(ra/360*mwW)%mwW)*4;
+   o[n]=Math.min(255,mwT[k]*MWG);o[n+1]=Math.min(255,mwT[k+1]*MWG);o[n+2]=Math.min(255,mwT[k+2]*MWG)}}}
+ offc.putImageData(id,0,0);ctx.globalCompositeOperation='lighter';ctx.imageSmoothingQuality='high';ctx.drawImage(off,0,0,W,H);ctx.globalCompositeOperation='source-over'}
+// ---- The Milky Way on the graphics card (WebGL): one small program inverts the projection for every pixel.
+// If WebGL is missing or fails, the slower drawing on the processor (drawMW below) is used instead. Add ?gl=0 to the address to force that.
+const GLSL=`#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D tex;uniform vec2 res;uniform vec2 cssSize;uniform float scale;uniform float R;uniform float ra0;uniform float dec0;
+const float PI=3.14159265358979;
+void main(){
+ float x=gl_FragCoord.x/scale;float y=(res.y-gl_FragCoord.y)/scale;
+ float xi=cssSize.x*0.5-x;float eta=cssSize.y*0.5-y;
+ float rho=length(vec2(xi,eta));float c=2.0*atan(rho/(2.0*R));float sc=sin(c);float cc=cos(c);float s0=sin(dec0);float c0=cos(dec0);
+ float sp=clamp(cc*s0+eta*sc*c0/max(rho,1e-6),-1.0,1.0);float ph=asin(sp);
+ float dl=atan(xi*sc,rho*c0*cc-eta*s0*sc+1e-9);
+ float u=fract((ra0+dl)/(2.0*PI));float v=(0.5*PI-ph)/PI;
+ vec3 m=texture2D(tex,vec2(u,v)).rgb;
+ float t=clamp(length(vec2(x,y)-cssSize*0.5)/(0.7*max(cssSize.x,cssSize.y)),0.0,1.0);
+ vec3 bg=mix(vec3(0.0392,0.0627,0.1255),vec3(0.0118,0.0196,0.0392),t);
+ gl_FragColor=vec4(min(bg+m,vec3(1.0)),1.0);
+}`;
+const gc=$('#glsky');let gl,glp,glU,glTex;
+function glUpload(){
+ if(QS.get('gl')==='0')return false;
+ try{
+  if(!gl){
+   gl=gc.getContext('webgl',{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:'high-performance'});
+   if(!gl)return false;
+   const sh=(t,src)=>{const o=gl.createShader(t);gl.shaderSource(o,src);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(o));return o};
+   const vs=sh(gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'),fs=sh(gl.FRAGMENT_SHADER,GLSL);
+   glp=gl.createProgram();gl.attachShader(glp,vs);gl.attachShader(glp,fs);gl.linkProgram(glp);
+   if(!gl.getProgramParameter(glp,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(glp));
+   gl.useProgram(glp);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+   const loc=gl.getAttribLocation(glp,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+   glU={};for(const n of['tex','res','cssSize','scale','R','ra0','dec0'])glU[n]=gl.getUniformLocation(glp,n);
+   gc.addEventListener('webglcontextlost',e=>{e.preventDefault();useGL=false;glReady=false;draw()});
+  }
+  const mx=gl.getParameter(gl.MAX_TEXTURE_SIZE);if(mwW>mx||mwH>mx)return false;
+  glTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,glTex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,mwI);
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.uniform1i(glU.tex,0);glReady=true;return true;
+ }catch(err){console.warn('WebGL Milky Way unavailable, using the slower fallback:',err);glReady=false;return false}
+}
+function glDraw(){const w=gc.width,h=gc.height;gl.viewport(0,0,w,h);gl.useProgram(glp);gl.uniform2f(glU.res,w,h);gl.uniform2f(glU.cssSize,W,H);gl.uniform1f(glU.scale,w/W);gl.uniform1f(glU.R,R);gl.uniform1f(glU.ra0,view.ra*D);gl.uniform1f(glU.dec0,view.dec*D);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+function drawMarker(e,x,y,n,label,es,hl){const ar=e.width_deg/e.height_deg,mw=ar>=1?MIN:MIN*ar,mh=ar>=1?MIN/ar:MIN,u=img(U(e,'thumb'));
+ ctx.fillStyle='#0a0f1d';ctx.fillRect(x-mw/2,y-mh/2,mw,mh);if(u)ctx.drawImage(u,x-mw/2,y-mh/2,mw,mh);
+ ctx.strokeStyle=hl?'#fff':'rgba(235,235,225,.75)';ctx.lineWidth=hl?2:1;ctx.strokeRect(x-mw/2,y-mh/2,mw,mh);
+ ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#cdd5ea';ctx.textAlign='center';ctx.fillText(label,x,y+mh/2+14);
+ if(n>1)badge(x+mw/2,y-mh/2,n,es);
+ return Math.max(mw,mh)/2+4}
+// A round count badge on stacked photographs; hovering over it lists them.
+function badge(x,y,n,es){ctx.beginPath();ctx.arc(x,y,10,0,6.283);ctx.fillStyle='#e9e5d8';ctx.fill();ctx.fillStyle='#04060c';ctx.font='bold 11px system-ui,sans-serif';ctx.textAlign='center';ctx.fillText(n,x,y+4);badges.push({x,y,r:10,es})}
+// draw() asks for a redraw; at most one happens per animation frame, however many mouse or wheel events arrive.
+function draw(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;render()})}
+function render(){
+ if(!sky||!W)return;const t0=performance.now();badges=[];ctx.setTransform(dpr,0,0,dpr,0,0);
+ if(!useGL&&!hq){clearTimeout(hqT);hqT=setTimeout(()=>{if(document.body.dataset.tab=='cosmos'){hq=true;try{render()}finally{hq=false}}},250)}   // processor drawing only: redraw sharper once you stop moving
+ s0=Math.sin(view.dec*D);c0=Math.cos(view.dec*D);R=Math.min(W,H)/(4*Math.tan(view.fov*D/4));
+ if(useGL&&glReady){ctx.clearRect(0,0,W,H);glDraw()}
+ else{const g=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.7);g.addColorStop(0,'#0a1020');g.addColorStop(1,'#03050a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);drawMW()}
+ if(opts.grid)drawGrid();
+ if(opts.lines){ctx.strokeStyle='rgba(140,170,235,.55)';ctx.lineWidth=1;ctx.beginPath();for(const f of sky.lines)path(f);ctx.stroke()}
+ const z=Math.log2(110/view.fov),lim=clamp(4.4+z*1.3,3.5,8),zf=clamp(1+.3*z,.7,3);
+ for(const[a,b,m,bv]of sky.stars){if(m>lim)break;const p=P(a,b);if(!p||p[0]<-5||p[0]>W+5||p[1]<-5||p[1]>H+5)continue;
+  ctx.fillStyle=bv<.3?'#cfe0ff':bv<.8?'#fff3dc':'#ffcf9a';ctx.globalAlpha=Math.max(.22,Math.min(1,.45+(6.5-m)*.2));ctx.beginPath();ctx.arc(p[0],p[1],Math.max(.55,(6.4-m)*.42*zf),0,6.283);ctx.fill()}
+ ctx.globalAlpha=1;
+ if(opts.names){ctx.font='italic 15px '+SERIF;ctx.fillStyle='rgba(185,200,235,.85)';ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='rgba(0,0,0,.7)';ctx.textAlign='center';for(const[n,a,b]of sky.names){const p=P(a,b);if(p&&p[0]>0&&p[0]<W&&p[1]>0&&p[1]<H){ctx.strokeText(n,p[0],p[1]);ctx.fillText(n,p[0],p[1])}}}
+ hits=[];const big=[],small=[];
+ for(const e of opts.photos?cat.filter(onMap):[]){const p=P(e.ra,e.dec),q=P(e.ra,Math.min(89.9,e.dec+.05));if(!p||!q)continue;
+  const nx=q[0]-p[0],ny=q[1]-p[1],sc=Math.hypot(nx,ny)/.05,w=e.width_deg*sc,h=e.height_deg*sc,m=Math.max(w,h);
+  if(p[0]<-Math.max(m,MIN)||p[0]>W+Math.max(m,MIN)||p[1]<-Math.max(m,MIN)||p[1]>H+Math.max(m,MIN))continue;
+  (m<MIN?small:big).push({e,p,w,h,m,th:Math.atan2(nx,-ny)})}
+ big.sort((a,b)=>b.m-a.m);
+ const drawBig=({e,p,w,h,m,th},hl)=>{const a=th+(e.rotation||0)*D;ctx.save();ctx.translate(p[0],p[1]);ctx.rotate(a);if(e.flip)ctx.scale(-1,1);const u=(m*dpr>380&&img(U(e,'image')))||img(U(e,'thumb'));
+  if(u)ctx.drawImage(u,-w/2,-h/2,w,h);ctx.lineWidth=hl?2:1;ctx.strokeStyle=hl?'rgba(255,255,255,.95)':'rgba(235,235,225,.35)';ctx.strokeRect(-w/2,-h/2,w,h);ctx.restore();
+  hits.push({es:[e],x:p[0],y:p[1],r:m/2,rect:{a,f:!!e.flip,w,h}})};
+ let front=null;for(const it of big){drawBig(it,false);if(it.e===hovE)front=it}
+ if(front)drawBig(front,true);   // the photograph under the pointer comes to the front, with an outline
+ // Identical frames (same place and size) hide each other: they get a count badge, and hovering over it lists them.
+ const stacks=[];for(const it of big){const st=stacks.find(q=>Math.hypot(q.p[0]-it.p[0],q.p[1]-it.p[1])<Math.max(4,.05*it.m)&&Math.abs(q.m-it.m)<.1*it.m);st?st.items.push(it):stacks.push({p:it.p,m:it.m,items:[it]})}
+ for(const st of stacks)if(st.items.length>1){const t=st.items[st.items.length-1],a=t.th+(t.e.rotation||0)*D,cx=(t.e.flip?-1:1)*t.w/2,cy=-t.h/2;badge(t.p[0]+cx*Math.cos(a)-cy*Math.sin(a),t.p[1]+cx*Math.sin(a)+cy*Math.cos(a),st.items.length,st.items.map(q=>q.e).reverse())}
+ // Photographs too small to show at true size become thumbnails; neighbours are merged into one marker with a count.
+ const cl=[];for(const it of small){const c=cl.find(c=>Math.hypot(c.x-it.p[0],c.y-it.p[1])<MIN*.55);c?c.items.push(it):cl.push({x:it.p[0],y:it.p[1],items:[it]})}
+ for(const c of cl){c.items.sort((a,b)=>dcmp(a.e,b.e,-1));const e=(c.items.find(i=>i.e===hovE)||c.items[0]).e,n=c.items.length;
+  const es=c.items.map(i=>i.e),r=drawMarker(e,c.x,c.y,n,n>1?n+' photographs':(e.designation||e.title),es,es.includes(hovE));hits.push({es,x:c.x,y:c.y,r})}
+ if(fpsEl)meter(performance.now()-t0)
+}
+// Equatorial grid (J2000): a line every 15 degrees of declination and every 2 hours of right ascension.
+function drawGrid(){ctx.strokeStyle='rgba(120,200,190,.38)';ctx.lineWidth=1;ctx.beginPath();
+ for(let d=-75;d<=75;d+=15)path([Array.from({length:181},(_,i)=>[i*2,d])]);
+ for(let a=0;a<360;a+=30)path([Array.from({length:91},(_,i)=>[a,-90+i*2])]);ctx.stroke();
+ ctx.font='11px system-ui,sans-serif';ctx.fillStyle='rgba(150,220,210,.95)';ctx.textAlign='left';ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='rgba(0,0,0,.7)';
+ // Declination labels sit just above their line, right ascension labels just below theirs, so the two never collide where the lines cross.
+ const cd=clamp(Math.round(view.dec/15)*15,-75,75),lab=(t,ra,de,dy)=>{const p=P(ra,de);if(p&&p[0]>0&&p[0]<W&&p[1]>0&&p[1]<H){ctx.strokeText(t,p[0]+4,p[1]+dy);ctx.fillText(t,p[0]+4,p[1]+dy)}};
+ for(let d=-75;d<=75;d+=15)lab((d>0?'+':d<0?'−':'')+Math.abs(d)+'°',(Math.round(view.ra/30)*30+360)%360,d,-4);
+ for(let a=0;a<360;a+=30)lab(a/15+'h',a,cd,13)}
+// Opening view: centred on your photographs and zoomed so that nine in ten fit on the screen (falls back to the fixed view when there are fewer than three).
+function fitHome(){const es=cat.filter(e=>onMap(e));if(es.length<3||!W)return;let x=0,y=0,z=0;for(const e of es){const a=e.ra*D,d=e.dec*D;x+=Math.cos(d)*Math.cos(a);y+=Math.cos(d)*Math.sin(a);z+=Math.sin(d)}
+ view.ra=(Math.atan2(y,x)/D+360)%360;view.dec=Math.atan2(z,Math.hypot(x,y))/D;s0=Math.sin(view.dec*D);c0=Math.cos(view.dec*D);let best=120;
+ for(let f=40;f<=120;f+=2){R=Math.min(W,H)/(4*Math.tan(f*D/4));const fit=es.map(e=>{const p=P(e.ra,e.dec);return p?Math.max(Math.abs(p[0]-W/2)/(W/2),Math.abs(p[1]-H/2)/(H/2)):9}).sort((a,b)=>a-b);if(fit[Math.ceil(.9*fit.length)-1]<=.9){best=f;break}}
+ view.fov=best;Object.assign(home,view)}
+function resize(){dpr=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;const g=Math.min(dpr,2);gc.width=Math.round(W*g);gc.height=Math.round(H*g);draw()}
+// Everything under the pointer, topmost first. Photographs at true size are tested against their real (rotated) outline.
+function hitsAt(x,y){const out=[];for(let i=hits.length-1;i>=0;i--){const h=hits[i];let ok;
+ if(h.rect){const dx=x-h.x,dy=y-h.y,c=Math.cos(h.rect.a),s=Math.sin(h.rect.a);let lx=dx*c+dy*s;const ly=-dx*s+dy*c;if(h.rect.f)lx=-lx;ok=Math.abs(lx)<=h.rect.w/2&&Math.abs(ly)<=h.rect.h/2}
+ else ok=Math.hypot(x-h.x,y-h.y)<=h.r;
+ if(ok)for(const e of h.es)if(!out.includes(e))out.push(e)}return out}
+function pan(dx,dy){const k=R*D;view.ra=(view.ra+dx/(k*Math.max(.25,Math.cos(view.dec*D)))+360)%360;view.dec=clamp(view.dec+dy/k,-88,88);draw()}
+function zoom(f){view.fov=clamp(view.fov*f,1.5,120);draw()}
+function fly(t){if(calm){Object.assign(view,t);return draw()}const s={...view},dr=((t.ra-s.ra+540)%360)-180,t0=performance.now();
+ (function f(n){const u=Math.min(1,(n-t0)/700),k=u*u*(3-2*u);view.ra=(s.ra+dr*k+360)%360;view.dec=s.dec+(t.dec-s.dec)*k;view.fov=s.fov*Math.pow(t.fov/s.fov,k);render();if(u<1)requestAnimationFrame(f)})(t0)}
+const sep=(a,b)=>{const r=Math.acos(clamp(Math.sin(a.dec*D)*Math.sin(b.dec*D)+Math.cos(a.dec*D)*Math.cos(b.dec*D)*Math.cos((a.ra-b.ra)*D),-1,1));return r/D};
+function hidePick(){const was=$('#pick').style.display==='block';clearTimeout(hideT);pickHover=false;pickKey='';$('#pick').style.display='none';if(was)setHov(null)}
+function setHov(e){if(hovE!==e){hovE=e;draw()}}
+function pick(es,x,y,hover){const p=$('#pick');clearTimeout(hideT);pickHover=!!hover;pickKey=es.map(e=>e.id).join();p.innerHTML=`<p>${es.length} photographs here</p>`+es.map((e,i)=>`<button data-i="${cat.indexOf(e)}"><img src="${esc(U(e,'thumb'))}" alt=""><span>${esc(e.title)}<small>${esc([e.designation,e.date].filter(Boolean).join(', '))}</small></span></button>`).join('');
+ p.style.display='block';p.style.left=clamp(x+12,8,W-p.offsetWidth-8)+'px';p.style.top=clamp(y+12,60,H-p.offsetHeight-8)+'px'}
+$('#pick').addEventListener('mouseenter',()=>clearTimeout(hideT));$('#pick').addEventListener('mouseleave',()=>{setHov(null);if(pickHover)hideT=setTimeout(hidePick,350)});
+// Pointing at a photograph in the list brings that photograph to the front on the map, with the outline (or shows its thumbnail on a merged marker).
+for(const ev of['mouseover','focusin'])$('#pick').addEventListener(ev,e=>{const b=e.target.closest('button');if(b)setHov(cat[+b.dataset.i])});
+$('#pick').onclick=e=>{const b=e.target.closest('button');if(b){hidePick();openLB(cat[+b.dataset.i])}};
+function activate(x,y){const bd=badges.find(b=>Math.hypot(x-b.x,y-b.y)<=b.r+3);if(bd)return pick(bd.es,bd.x,bd.y,false);const es=hitsAt(x,y);if(!es.length)return;if(es.length==1)return openLB(es[0]);
+ // Several photographs: different targets, so zoom in to separate them; the same target, so offer a choice.
+ const apart=es.some(a=>es.some(b=>sep(a,b)>.15));
+ if(apart&&view.fov>4){const r0=es[0].ra,ra=r0+es.reduce((s,e)=>s+((e.ra-r0+540)%360-180),0)/es.length;fly({ra:(ra+360)%360,dec:es.reduce((s,e)=>s+e.dec,0)/es.length,fov:Math.max(view.fov*.3,3)})}
+ else pick(es,x,y)}
+cv.addEventListener('pointerdown',e=>{hidePick();cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);drag={moved:0};pd=0;cv.classList.add('drag')});
+function hover(x,y){const t=$('#tip'),bd=badges.find(b=>Math.hypot(x-b.x,y-b.y)<=b.r+3);
+ if(bd){t.style.display='none';cv.style.cursor='pointer';if(pickKey!==bd.es.map(e=>e.id).join()||$('#pick').style.display!=='block')pick(bd.es,bd.x,bd.y,true);else clearTimeout(hideT);return}
+ if(pickHover&&$('#pick').style.display==='block'){clearTimeout(hideT);hideT=setTimeout(hidePick,350)}
+ const es=hitsAt(x,y),top=es[0]||null;cv.style.cursor=es.length?'pointer':'';
+ if(top!==hovE){hovE=top;draw()}
+ t.style.display=es.length?'block':'none';if(es.length){t.textContent=es[0].title+(es.length>1?` (+${es.length-1} overlapping)`:'');t.style.left=x+14+'px';t.style.top=y+14+'px'}}
+cv.addEventListener('pointerleave',()=>{if(hovE){hovE=null;draw()}$('#tip').style.display='none'});
+cv.addEventListener('pointermove',e=>{const prev=ptrs.get(e.pointerId);
+ if(!prev){hover(e.clientX,e.clientY);return}
+ ptrs.set(e.pointerId,[e.clientX,e.clientY]);$('#tip').style.display='none';
+ if(ptrs.size==2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)zoom(pd/d);pd=d;drag.moved=99}
+ else{const dx=e.clientX-prev[0],dy=e.clientY-prev[1];drag.moved+=Math.abs(dx)+Math.abs(dy);pan(dx,dy)}});
+const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);cv.classList.remove('drag');pd=0;
+ if(e.type=='pointerup'&&drag&&drag.moved<6&&!ptrs.size)activate(e.clientX,e.clientY)};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0011))},{passive:false});
+addEventListener('keydown',e=>{if(e.key=='Escape'){hidePick();return closeLB()}if(document.body.dataset.tab!='cosmos'||lbItem)return;
+ const m={ArrowLeft:[-40,0],ArrowRight:[40,0],ArrowUp:[0,-40],ArrowDown:[0,40]}[e.key];if(m){e.preventDefault();pan(...m)}
+ else if(e.key=='+'||e.key=='=')zoom(.8);else if(e.key=='-')zoom(1.25)});
+addEventListener('resize',resize);
+// Deterrents against casual saving: no context menu or dragging on photographs.
+addEventListener('contextmenu',e=>{if(e.target.closest('#lb,#grid,#sky,#pick'))e.preventDefault()});
+addEventListener('dragstart',e=>{if(e.target.tagName=='IMG')e.preventDefault()});
+$('#o-photos').onchange=e=>{opts.photos=e.target.checked;$('#tip').style.display='none';hidePick();draw()};$('#o-lines').onchange=e=>{opts.lines=e.target.checked;draw()};$('#o-grid').onchange=e=>{opts.grid=e.target.checked;draw()};$('#o-names').onchange=e=>{opts.names=e.target.checked;draw()};$('#reset').onclick=()=>fly(home);
+setTimeout(()=>$('#hint').style.opacity=0,9000);
+// Formatting
+const fmtExp=s=>{s=+s;if(!(s>0))return'';if(s<1){const r=Math.round(1/s);return Math.abs(1/s-r)<.03*r?`1/${r} s`:`${+s.toFixed(3)} s`}if(s<60&&Math.round(s)!==s)return`${+s.toFixed(1)} s`;s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return[h&&h+' h',m&&m+' min',r&&r+' s'].filter(Boolean).join(' ')};
+const dist=n=>!n?'':n>=1e6?`${+(n/1e6).toFixed(2)} million light years`:`${Math.round(n).toLocaleString('en-US')} light years`;
+function dms(ra,dec){const t=Math.round(ra/15*3600)%86400,s=dec<0?'−':'+',a=Math.round(Math.abs(dec)*60);
+ return`${Math.floor(t/3600)}h ${Math.floor(t%3600/60)}m ${t%60}s, ${s}${Math.floor(a/60)}° ${a%60}′`}
+const tags=e=>[e.messier&&'Messier '+e.messier,e.caldwell&&'Caldwell '+e.caldwell].filter(Boolean).join(', ');
+// Lightbox
+const facts=r=>(r=r.filter(x=>x[1]),r.length?`<dl>${r.map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>`:''),sec=(h,b)=>b?`<h4>${h}</h4>${b}`:'';
+let lbPushed=false;const TITLE='the autobiography of light',BASE=new URL(document.baseURI).pathname,PHOTO_URL=e=>BASE+'p/'+encodeURIComponent(e.id)+'/';
+function openLB(e,fromLink){lbItem=e;$('#tip').style.display='none';const h=PHOTO_URL(e);if(fromLink){history.replaceState(null,'',h);lbPushed=false}else if(location.pathname!=h){history.pushState(null,'',h);lbPushed=true}document.title=e.title+' \u00b7 '+TITLE;const L=$('#lb-img'),c=catOf(e);L.style.backgroundImage=`url("${U(e,'image')}")`;L.setAttribute('aria-label',e.title);
+ const story=String(e.story||'').split(/\n\s*\n/).filter(s=>s.trim()).map(s=>`<p>${esc(s)}</p>`).join(''),
+  fov=e.width_deg?`${(+e.width_deg).toFixed(2)}° × ${(+e.height_deg).toFixed(2)}°`:'';
+ // About the subject, then when and where; the equipment and settings come under "How it was captured".
+ const top={
+  moon:[['Phase',e.phase],['Illumination',pct(e.illumination_percent)],['Moon age',e.moon_age_days!=null?`${e.moon_age_days} days`:''],['Distance',e.moon_distance_km?`${Math.round(e.moon_distance_km).toLocaleString('en-US')} km`:''],['Apparent size',e.moon_angular_diameter_arcmin?`${e.moon_angular_diameter_arcmin} arcminutes`:''],['Supermoon',e.supermoon?'Yes':''],['Constellation',e.constellation],['Date',e.date],['Local time',lt(e)],['UTC',utc(e)],['Location',e.location],['Bortle',e.bortle]],
+  solarsystem:[['Object',e.subject],['Apparent size',e.apparent_diameter_arcsec?`${e.apparent_diameter_arcsec} arcseconds`:e.apparent_diameter_arcmin?`${e.apparent_diameter_arcmin} arcminutes`:''],['Distance',e.planet_distance_au?`${e.planet_distance_au} AU (${e.planet_distance_million_km} million km)`:''],['Illuminated',pct(e.illumination_percent)],['Magnitude',e.magnitude],['Constellation',e.constellation],['Date',e.date],['Local time',lt(e)],['UTC',utc(e)],['Location',e.location],['Bortle',e.bortle]],
+  nightsky:[['Subject',e.subject],['Date',e.date],['Local time',lt(e)],['Location',e.location],['Bortle',e.bortle]],
+  deepsky:[['Type',e.object_type],['Catalog',tags(e)],['Distance',dist(e.distance_ly)],['Constellation',e.constellation],['Position',e.ra!=null?dms(e.ra,e.dec):''],['Date',e.date],['Location',e.location],['Bortle',e.bortle]]}[c]||[];
+ const fl=e.focal_length_mm?`${e.focal_length_mm} mm`:'',scope=!!e.telescope;
+ const how=[...(scope?[['Telescope',e.telescope],['Focal length',fl]]:[['Camera',e.camera],['Lens',e.lens],['Focal length',fl]]),...(c=='deepsky'?[['Field of view',fov]]:[]),...(scope?[['Camera',e.camera],['Lens',e.lens]]:[]),['Aperture',e.f_number?`f/${e.f_number}`:''],['ISO',e.iso],['Sub-exposure',e.sub_exposure_seconds?fmtExp(e.sub_exposure_seconds):''],['Frames',e.frames],...(c=='moon'?[]:[[itLabel(e),fmtExp(it(e))]]),['Filters',e.filters],['Mosaic',e.mosaic===true?'Yes':e.mosaic],['Seeing',e.seeing],['Direction',e.direction],['Software',e.software]];
+ $('#lb-info').innerHTML=`<h2>${esc(e.title)}</h2><p class="sub">${esc(e.designation||e.subject||'')}</p>`+facts(top)+sec('How it was captured',facts(how))+
+  sec('Wiki',story+(story&&e.story_credit?`<p class="src">${esc(e.story_credit)}</p>`:''))+
+  `<div class="btns">${onMap(e)?'<button id="lb-cosmos">Show on cosmos</button>':''}<button id="lb-x">Close</button></div>`;
+ $('#lb').classList.add('open');$('#lb-x').onclick=closeLB;const info=$('#lb-info');$('#lb-x').focus({preventScroll:true});info.scrollTop=0;requestAnimationFrame(()=>{info.scrollTop=0});
+ if(onMap(e))$('#lb-cosmos').onclick=()=>{hideLB();lbPushed=false;tab('cosmos');fly({ra:e.ra,dec:e.dec,fov:clamp(Math.max(e.width_deg,e.height_deg)*3.2,5,120)})}}
+function hideLB(){$('#lb').classList.remove('open');lbItem=null;document.title=TITLE}
+function closeLB(){const was=lbItem&&location.pathname.startsWith(BASE+'p/');hideLB();if(!was)return;if(lbPushed){lbPushed=false;history.back()}else history.replaceState(null,'',BASE+'#'+document.body.dataset.tab)}
+function route(first){const h=location.hash,m=location.pathname.slice(BASE.length).match(/^p\/([^/]+)\/?$/),id=m?decodeURIComponent(m[1]):h.startsWith('#photo/')?decodeURIComponent(h.slice(7)):null;if(id!==null){const e=cat.find(x=>x.id==id);if(e){if(first)tab('gallery');openLB(e,true);return}history.replaceState(null,'',BASE+'#gallery');first&&tab('gallery');return}hideLB();tab(h=='#gallery'?'gallery':'cosmos')}
+addEventListener('popstate',()=>{if(cat)route(false)});
+$('#lb').addEventListener('click',e=>{if(e.target.id=='lb'||e.target.classList.contains('pic')||e.target.id=='lb-img')closeLB()});
+// Gallery: filter by catalog and type, sort by date, title, distance, catalog number or position.
+// Dates may be typed as 2026-11-04, 11-4-2026 or 11/04/2026 (month first, unless the first number is above 12). Undated photographs sort last.
+const dts=d=>{d=String(d||'').trim();let m=d.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);
+ m=d.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);if(m){let a=+m[1],b=+m[2];if(a>12)[a,b]=[b,a];return Date.UTC(+m[3],a-1,b)}return null};
+const dcmp=(x,y,dir)=>{const a=dts(x.date),b=dts(y.date);return a===null?(b===null?0:1):b===null?-1:dir*(a-b)};
+const num=(e,f)=>f=='messier'?e.messier:f=='caldwell'?e.caldwell:(e.messier||e.caldwell),big=v=>v>0?v:Infinity,cmp=(a,b)=>a==b?0:a<b?-1:1;
+// ---- Collections: deepsky (every photo without a category is one), moon, planets and nightsky. Only deepsky photos are placed on the Cosmos map.
+const catOf=e=>{const c=e.category||'deepsky';return c=='planets'?'solarsystem':c},onMap=e=>catOf(e)=='deepsky'&&e.ra!=null&&e.dec!=null;
+const PHASES=['New Moon','Waxing crescent','First Quarter','Waxing gibbous','Full Moon','Waning gibbous','Last Quarter','Waning crescent'],SOLAR_ORDER=['Sun','Mercury','Venus','Mars','Jupiter','Saturn','Uranus','Neptune'];
+const SUB={moon:['Phase',e=>e.phase,PHASES],solarsystem:['Object',e=>e.subject,SOLAR_ORDER],nightsky:['Type',e=>e.subject,[]]};
+const SORTS={full:[['new','Newest'],['old','Oldest'],['name','Title'],['dist','Distance, closest first'],['num','Catalog number'],['ra','Right ascension']],simple:[['new','Newest'],['old','Oldest']]};
+const CATLABEL={moon:'moon lunar',solarsystem:'solar system sun planet planets',nightsky:'night sky star trails'};
+let col='all';
+const hm=e=>e.time_local?String(e.time_local).slice(0,5):'',lt=e=>e.time_local?`${hm(e)}${e.timezone?' ('+e.timezone+')':''}`:'',utc=e=>e.datetime_utc?String(e.datetime_utc).slice(0,16).replace('T',' ')+' UTC':'',pct=v=>v==null?'':`${v}%`;
+const fmtTotal=s=>{s=Math.round(s);if(s<3600)return fmtExp(s);let h=Math.floor(s/3600),m=Math.round(s%3600/60);if(m==60){h++;m=0}return m?`${h} h ${m} min`:`${h} h`};
+const it=e=>e.total_integration_time??e.exposure_seconds,itLabel=e=>catOf(e)=='deepsky'||e.frames>1?'Total integration time':'Exposure';
+// The lines shown under each photograph in the gallery: the object, then the equipment, then date and place.
+const nrm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function desig(e){const d=nrm(e.designation);return(e.messier&&[`m${e.messier}`,`messier${e.messier}`].includes(d))||(e.caldwell&&[`c${e.caldwell}`,`caldwell${e.caldwell}`].includes(d))?'':e.designation}   // 'M45' next to 'Messier 45' would only repeat itself
+function cardLines(e){const c=catOf(e);
+ if(c=='moon')return[[e.phase,e.illumination_percent!=null&&Math.round(e.illumination_percent)+'%',e.supermoon&&'Supermoon'],[e.telescope||e.lens||e.camera],[e.date,e.location]];
+ if(c=='solarsystem')return[[e.subject,e.subject=='Sun'?(Array.isArray(e.filters)?e.filters.join(', '):e.filters):e.apparent_diameter_arcsec&&e.apparent_diameter_arcsec+'″'],[e.telescope||e.camera],[e.date,e.location]];
+ if(c=='nightsky')return[[e.subject],[e.camera||e.telescope,e.frames>1&&fmtExp(it(e))],[e.date,e.location]];
+ return[[tags(e),desig(e),e.object_type],[dist(e.distance_ly)],[e.telescope,fmtExp(it(e))],[e.date,e.location]]}
+const hay=e=>[e.title,e.category,CATLABEL[catOf(e)],e.subject,e.phase,e.designation,e.object_type,e.location,e.telescope,e.camera,e.lens,e.software,e.seeing,e.direction,e.constellation,e.date,e.filters,e.story,e.bortle&&'bortle '+e.bortle,e.messier&&`messier ${e.messier} m${e.messier}`,e.caldwell&&`caldwell ${e.caldwell} c${e.caldwell}`,dist(e.distance_ly)].flat().filter(Boolean).join(' ').toLowerCase();
+function setCol(c){col=c;for(const b of $('#cats').children)b.setAttribute('aria-pressed',b.dataset.c==c);$('#f-sub').innerHTML='';gallery()}
+function gallery(){const terms=$('#q').value.trim().toLowerCase().split(/\s+/).filter(Boolean),joined=terms.join(''),
+ has=(h,t)=>/^\d+$/.test(t)?new RegExp('(^|\\D)'+t+'(\\D|$)').test(h):h.includes(t),
+ match=e=>{if(!terms.length)return true;const h=hay(e);return terms.every(t=>has(h,t))||(terms.length>1&&h.replace(/\s+/g,'').includes(joined))},
+ deep=col=='all'||col=='deepsky',pool=cat.filter(e=>col=='all'||catOf(e)==col),cf=$('#f-cat').value,tf=$('#f-type').value,
+ ts=[...new Set(cat.filter(e=>catOf(e)=='deepsky').map(e=>e.object_type).filter(Boolean))].sort(),sd=SUB[col],sv0=$('#f-sub').value;
+ let subVals=[];if(sd){const present=[...new Set(pool.map(sd[1]).filter(Boolean))];subVals=[...sd[2].filter(v=>present.includes(v)),...present.filter(v=>!sd[2].includes(v)).sort()]}
+ $('#f-type').innerHTML='<option value="all">All</option>'+ts.map(t=>`<option${t==tf?' selected':''}>${esc(t)}</option>`).join('');
+ $('#l-cat').hidden=$('#l-type').hidden=!deep;$('#l-sub').hidden=!(sd&&subVals.length>1);if(sd)$('#sub-name').textContent=sd[0];
+ $('#f-sub').innerHTML='<option value="all">All</option>'+subVals.map(v=>`<option${v==sv0?' selected':''}>${esc(v)}</option>`).join('');const sv=$('#f-sub').value;
+ const srt=$('#sort'),kind=deep?'f':'s';if(srt.dataset.k!=kind){srt.innerHTML=SORTS[deep?'full':'simple'].map(([v,l])=>`<option value="${v}">${l}</option>`).join('');srt.dataset.k=kind;srt.value='new'}
+ const k=srt.value,a=pool.filter(e=>(!deep||((cf=='all'||num(e,cf))&&(tf=='all'||!ts.includes(tf)||e.object_type==tf)))&&(!sd||sv=='all'||subVals.length<2||sd[1](e)==sv)&&match(e)),
+ by={new:(x,y)=>dcmp(x,y,-1),old:(x,y)=>dcmp(x,y,1),name:(x,y)=>x.title.localeCompare(y.title),ra:(x,y)=>cmp(x.ra??1e9,y.ra??1e9),dist:(x,y)=>cmp(big(x.distance_ly),big(y.distance_ly)),num:(x,y)=>cmp(big(num(x,cf)),big(num(y,cf)))};
+ a.sort(by[k]);const ln=s=>s?`<span>${esc(s)}</span>`:'';
+ const long=a.filter(e=>catOf(e)=='deepsky'||(catOf(e)=='nightsky'&&e.frames>1)),timed=long.filter(e=>+it(e)>0),total=timed.reduce((t,e)=>t+ +it(e),0);
+ $('#count').textContent=(!cat.length?'No photographs yet. See the README to add one.':a.length<pool.length?`${a.length} of ${pool.length} photographs`:`${pool.length} photograph${pool.length==1?'':'s'}`)+(total>0?`, ${fmtTotal(total)} of integration`:'');
+ $('#count').title=total>0?`Total integration time of the photographs shown (deep sky, and night sky made of several frames)`+(timed.length<long.length?`; ${long.length-timed.length} of them ${long.length-timed.length==1?'has':'have'} no total integration time and ${long.length-timed.length==1?'is':'are'} not counted`:''):'';
+ $('#grid').innerHTML=a.map(e=>`<button class="card" data-i="${cat.indexOf(e)}"><img loading="lazy" src="${esc(U(e,'thumb'))}" alt="${esc(e.title)}"><b>${esc(e.title)}</b>`+cardLines(e).map(l=>ln(l.filter(Boolean).join(', '))).join('')+`</button>`).join('')||(cat.length?(pool.length?'<p class="empty">No photographs match your search.</p>':'<p class="empty">No photographs in this collection yet.</p>'):'')}
+$('#grid').onclick=e=>{const c=e.target.closest('.card');if(c)openLB(cat[+c.dataset.i])};
+$('#q').oninput=gallery;$('#q').onkeydown=e=>{if(e.key=='Escape'&&e.target.value){e.target.value='';gallery()}};
+$('#cats').onclick=e=>{const b=e.target.closest('button');if(b)setCol(b.dataset.c)};
+$('#f-cat').onchange=e=>{const s=$('#sort');if(e.target.value!='all')s.value='num';else if(s.value=='num')s.value='new';gallery()};$('#f-type').onchange=gallery;$('#f-sub').onchange=gallery;$('#sort').onchange=gallery;
+function tab(t){document.body.dataset.tab=t;for(const n of['cosmos','gallery'])$('#t-'+n).setAttribute('aria-current',n==t);history.replaceState(null,'','#'+t);if(t=='cosmos')draw()}
+$('#t-cosmos').onclick=()=>tab('cosmos');$('#t-gallery').onclick=()=>tab('gallery');
+Promise.all([fetch('data/sky.json?v='+V).then(r=>r.json()),fetch('catalog.json',{cache:'no-cache'}).then(r=>r.json())]).then(([s,c])=>{sky=s;cat=c;gallery();resize();fitHome();route(true)})
+ .catch(()=>{$('#hint').textContent='Could not load the cosmos data. Serve this folder over HTTP, for example: python3 -m http.server';$('#hint').style.opacity=1});
+</script></body></html>

@@ -538,12 +538,73 @@ def remove_photo(pid):
     cp.write_text(json.dumps([c for c in cat if c["id"] != pid], indent=1))
 
 
+def _og_block(title, desc, url, image, size=None):
+    q = lambda v: html.escape(str(v), True)
+    tags = [("og:type", "website"), ("og:site_name", "the autobiography of light"), ("og:title", title), ("og:description", desc)]
+    if url:
+        tags.append(("og:url", url))
+    if image:
+        tags.append(("og:image", image))
+        if size:
+            tags += [("og:image:width", size[0]), ("og:image:height", size[1])]
+    out = "".join(f'<meta property="{k}" content="{q(v)}">\n' for k, v in tags)
+    out += f'<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}">\n'
+    if image:
+        out += f'<meta name="twitter:image" content="{q(image)}">\n'
+    return "<!--og-->\n" + out + "<!--/og-->"
+
+
+def _card(src, dst, size=(1200, 630)):
+    """A 1200 x 630 picture for link previews: the photo, whole, centred on the night-sky background colour."""
+    if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+        return
+    im = Image.open(src).convert("RGB")
+    im.thumbnail(size)
+    bg = Image.new("RGB", size, (4, 6, 12))
+    bg.paste(im, ((size[0] - im.width) // 2, (size[1] - im.height) // 2))
+    bg.save(dst, quality=85, optimize=True)
+
+
+def _home_card(dst):
+    from PIL import ImageDraw, ImageFont
+    mw = ROOT / "data" / "milkyway.jpg"
+    if dst.exists() or not mw.exists():
+        return
+    im = Image.open(mw).convert("RGB")
+    w, h = im.size
+    im = im.resize((1260, 630)).crop((30, 0, 1230, 630))   # the whole sky map, so the Milky Way crosses the picture
+    im = Image.blend(im, Image.new("RGB", im.size, (4, 6, 12)), 0.45)
+    d = ImageDraw.Draw(im)
+    try:
+        big = ImageFont.truetype("DejaVuSerif-Bold.ttf", 72); small = ImageFont.truetype("DejaVuSans.ttf", 34)
+    except OSError:
+        big = small = ImageFont.load_default()
+    for text, font, y in (("the autobiography of light", big, 235), ("deep-sky photographs by Christos Kyratsous", small, 340)):
+        d.text((600, y), text, font=font, fill=(233, 229, 216), anchor="mm")
+    im.save(dst, quality=85, optimize=True)
+
+
 def build_pages():
-    """One small page per photo in p/ID/index.html. Chat apps do not run scripts, so they read the preview (title, text and the thumbnail)
-    from these pages; a person who opens one is sent straight on to the photo in the site."""
+    """Link previews. Chat apps do not run scripts, so they read the title, text and picture from the page's own head.
+    - index.html gets its preview tags (between <!--og--> and <!--/og-->) for the home page.
+    - Every photo gets p/ID/index.html: a full copy of index.html with that photo's preview tags, which opens the photo.
+      Because it is a real copy there is no redirect, which chat apps do not always follow. Run --rebuild-pages after you change index.html.
+    - p/ID/preview.jpg is the picture shown in the preview (1200 x 630), and og.jpg the one for the home page."""
     cat = json.loads((ROOT / "catalog.json").read_text())
     cn = ROOT / "CNAME"
     site = "https://" + cn.read_text().strip() if cn.exists() and cn.read_text().strip() else ""
+    ix = ROOT / "index.html"
+    page = ix.read_text(encoding="utf-8")
+    pat = re.compile(r"<!--og-->.*?<!--/og-->", re.S)
+    if not pat.search(page):
+        raise RuntimeError("index.html has no <!--og--><!--/og--> marker; copy the current index.html from the backup.")
+    m = re.search(r'<meta name="description" content="([^"]*)">', page)
+    home_desc = html.unescape(m.group(1)) if m else "Deep-sky photographs"
+    _home_card(ROOT / "og.jpg")
+    home_img = site + "/og.jpg" if site and (ROOT / "og.jpg").exists() else ""
+    home = pat.sub(lambda _: _og_block("the autobiography of light", home_desc, site + "/" if site else "", home_img, (1200, 630)), page)
+    if home != page:
+        ix.write_text(home, encoding="utf-8")
     root = ROOT / "p"
     keep = set()
     for e in cat:
@@ -553,22 +614,18 @@ def build_pages():
         keep.add(pid)
         bits = [e.get("designation"), e.get("object_type") or e.get("phase") or e.get("subject"), e.get("date"), e.get("location")]
         desc = " \u00b7 ".join(str(b) for b in bits if b) or "A photograph from the autobiography of light"
-        q = html.escape
-        img = (site + "/" + str(e["thumb"]) + (f"?v={e['v']}" if e.get("v") else "")) if site and e.get("thumb") else ""
-        tags = [("og:type", "website"), ("og:site_name", "the autobiography of light"), ("og:title", e.get("title") or pid), ("og:description", desc)]
-        if site:
-            tags.append(("og:url", f"{site}/p/{pid}/"))
-        if img:
-            tags.append(("og:image", img))
-        meta = "".join(f'<meta property="{k}" content="{q(str(v), True)}">\n' for k, v in tags)
-        meta += f'<meta name="twitter:card" content="{"summary_large_image" if img else "summary"}">\n<meta name="description" content="{q(desc, True)}">\n'
-        go = f"../../#photo/{pid}"
-        page = (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n<title>{q(str(e.get("title") or pid))} \u00b7 the autobiography of light</title>\n'
-                f'{meta}<meta http-equiv="refresh" content="0;url={go}">\n<script>location.replace({json.dumps(go)})</script>\n</head>'
-                f'<body><p><a href="{go}">Open the photograph</a></p></body></html>\n')
+        title = str(e.get("title") or pid)
         d = root / pid
         d.mkdir(parents=True, exist_ok=True)
-        (d / "index.html").write_text(page, encoding="utf-8")
+        src = next((ROOT / e[k] for k in ("image", "thumb") if e.get(k) and (ROOT / e[k]).exists()), None)
+        img = ""
+        if src:
+            _card(src, d / "preview.jpg")
+            img = f"{site}/p/{pid}/preview.jpg" + (f"?v={e['v']}" if e.get("v") else "") if site else ""
+        out = pat.sub(lambda _: _og_block(title, desc, f"{site}/p/{pid}/" if site else "", img, (1200, 630)), home)
+        out = re.sub(r"<title>.*?</title>", lambda _: f"<title>{html.escape(title)} \u00b7 the autobiography of light</title>", out, count=1, flags=re.S)
+        out = re.sub(r'<meta name="description" content="[^"]*">', lambda _: f'<meta name="description" content="{html.escape(desc, True)}">', out, count=1)
+        (d / "index.html").write_text(out, encoding="utf-8")
     if root.exists():
         for d in root.iterdir():
             if d.is_dir() and d.name not in keep:

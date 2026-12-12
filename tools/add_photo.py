@@ -13,7 +13,7 @@ Add --check to also run the optional star check that looks for mirrored photos (
 Add --server local (your own solver on the Pi), --server auto (local first, nova.astrometry.net if it does not answer), or --server URL; see README.
 Needs: pip install requests pillow
 """
-import argparse, json, math, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, html, json, math, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 import requests
 from PIL import Image, ImageOps
@@ -576,6 +576,44 @@ def remove_photo(pid):
     cp.write_text(json.dumps([c for c in cat if c["id"] != pid], indent=1))
 
 
+def build_pages():
+    """One small page per photo in p/ID/index.html. Chat apps do not run scripts, so they read the preview (title, text and the thumbnail)
+    from these pages; a person who opens one is sent straight on to the photo in the site."""
+    cat = json.loads((ROOT / "catalog.json").read_text())
+    cn = ROOT / "CNAME"
+    site = "https://" + cn.read_text().strip() if cn.exists() and cn.read_text().strip() else ""
+    root = ROOT / "p"
+    keep = set()
+    for e in cat:
+        pid = str(e["id"])
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", pid):
+            continue
+        keep.add(pid)
+        bits = [e.get("designation"), e.get("object_type") or e.get("phase") or e.get("subject"), e.get("date"), e.get("location")]
+        desc = " \u00b7 ".join(str(b) for b in bits if b) or "A photograph from the autobiography of light"
+        q = html.escape
+        img = (site + "/" + str(e["thumb"]) + (f"?v={e['v']}" if e.get("v") else "")) if site and e.get("thumb") else ""
+        tags = [("og:type", "website"), ("og:site_name", "the autobiography of light"), ("og:title", e.get("title") or pid), ("og:description", desc)]
+        if site:
+            tags.append(("og:url", f"{site}/p/{pid}/"))
+        if img:
+            tags.append(("og:image", img))
+        meta = "".join(f'<meta property="{k}" content="{q(str(v), True)}">\n' for k, v in tags)
+        meta += f'<meta name="twitter:card" content="{"summary_large_image" if img else "summary"}">\n<meta name="description" content="{q(desc, True)}">\n'
+        go = f"../../#photo/{pid}"
+        page = (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n<title>{q(str(e.get("title") or pid))} \u00b7 the autobiography of light</title>\n'
+                f'{meta}<meta http-equiv="refresh" content="0;url={go}">\n<script>location.replace({json.dumps(go)})</script>\n</head>'
+                f'<body><p><a href="{go}">Open the photograph</a></p></body></html>\n')
+        d = root / pid
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "index.html").write_text(page, encoding="utf-8")
+    if root.exists():
+        for d in root.iterdir():
+            if d.is_dir() and d.name not in keep:
+                shutil.rmtree(d)
+    return len(keep)
+
+
 def sidecar(image):
     p = Path(image).with_suffix(".json")
     if not p.exists():
@@ -592,6 +630,7 @@ def main():
     a.add_argument("--all", action="store_true", help="add every photo in the import folder")
     a.add_argument("--template", metavar="NAME", help="create import/NAME.json to fill in (with --category moon, solarsystem or nightsky for those kinds)")
     a.add_argument("--list", action="store_true"); a.add_argument("--remove", metavar="ID")
+    a.add_argument("--rebuild-pages", action="store_true", help="rebuild the share pages in p/ for every photo (done automatically whenever you add or remove photos)")
     a.add_argument("--remove-samples", action="store_true", help="remove all sample photographs (ids starting with sample-)")
     a.add_argument("--exposure-seconds", dest="total_integration_time", help=argparse.SUPPRESS)
     a.add_argument("--max-size", type=int, default=2400); a.add_argument("--push", action="store_true"); a.add_argument("--check", action="store_true", help="run the optional star check that looks for mirrored photos (needs numpy)"); a.add_argument("--no-check", action="store_true", help=argparse.SUPPRESS)
@@ -602,6 +641,8 @@ def main():
         a.add_argument("--" + f.replace("_", "-"), dest=f)
     o = a.parse_args()
     try:
+        if o.rebuild_pages and not (o.image or o.all or o.remove or o.remove_samples or o.template or o.list):
+            return print(f"Rebuilt {build_pages()} share pages in p/.")
         if o.list:
             for c in json.loads((ROOT / "catalog.json").read_text()):
                 print(f"{c['id']:30} {c['title']}")
@@ -647,6 +688,8 @@ def main():
                     add_photo(o.image, {**sidecar(o.image), **cli}, key, o.max_size, check=o.check and not o.no_check, mirror=o.mirror, servers=servers)
                 except SkipPhoto as e:
                     sys.exit(f"Skipped: {e}. Nothing was added.")
+        if not (o.list or o.template):
+            build_pages()
         if o.push:
             for c in (["git", "add", "-A"], ["git", "commit", "-m", "Update photographs"], ["git", "push"]):
                 subprocess.run(c, cwd=ROOT, check=True)

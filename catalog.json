@@ -397,11 +397,11 @@
   "total_integration_time": 1910.0,
   "software": "Seti Astro Suite",
   "story": "NGC 188 (also known as Caldwell 1 or the Polarissima Cluster) is an open cluster in the constellation Cepheus. It was discovered by John Herschel in 1831. Unlike most open clusters that drift apart after a few million years because of the gravitational interaction of our Milky Way galaxy, NGC 188 lies far above the plane of the galaxy and is one of the most ancient of open clusters known, at approximately 6.8 billion years old.",
-  "ra": 11.8655,
+  "ra": 11.867,
   "dec": 85.2581,
   "width_deg": 1.219,
   "height_deg": 1.218,
-  "rotation": 181.55,
+  "rotation": 183.34,
   "v": 1795314272,
   "image": "photos/ngc188nov26.jpg",
   "thumb": "photos/thumbs/ngc188nov26.jpg"
@@ -749,7 +749,7 @@
   "dec": 34.4652,
   "width_deg": 1.493,
   "height_deg": 1.502,
-  "rotation": 233.93,
+  "rotation": 306.07,
   "v": 1797086108,
   "image": "photos/ic405dec26.jpg",
   "thumb": "photos/thumbs/ic405dec26.jpg"
@@ -775,7 +775,7 @@
   "dec": 22.6576,
   "width_deg": 1.502,
   "height_deg": 1.503,
-  "rotation": 134.84,
+  "rotation": 45.16,
   "v": 1797086125,
   "image": "photos/ic443dec26.jpg",
   "thumb": "photos/thumbs/ic443dec26.jpg"
@@ -802,7 +802,7 @@
   "dec": 12.1672,
   "width_deg": 1.398,
   "height_deg": 1.403,
-  "rotation": 215.53,
+  "rotation": 324.47,
   "v": 1797086138,
   "image": "photos/m15dec26.jpg",
   "thumb": "photos/thumbs/m15dec26.jpg"
@@ -829,7 +829,7 @@
   "dec": 48.4378,
   "width_deg": 1.417,
   "height_deg": 1.401,
-  "rotation": 271.57,
+  "rotation": 268.43,
   "v": 1797086156,
   "image": "photos/m39dec26.jpg",
   "thumb": "photos/thumbs/m39dec26.jpg"

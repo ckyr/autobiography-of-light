@@ -356,7 +356,9 @@ def solve_cli(path, where, hint, log, name="your local solver"):
         raise RuntimeError(f"{name} could not solve this image. Add a 'hint' object name, or set ra, dec and width_deg yourself.")
     v = dict(l.split(None, 1) for l in out.splitlines() if len(l.split(None, 1)) == 2)
     ra, dec, ps, rot = float(v["ra_center"]), float(v["dec_center"]), float(v["pixscale"]), float(v["orientation"])
-    rot %= 360   # solve-field gives -180 to 180; the catalog uses 0 to 360 (the same angle)
+    # solve-field and nova measure the angle differently. The catalog (and the page) use nova's value: the clockwise turn from north-up.
+    # Checked on a Pleiades photo: nova gave 51.57 and solve-field gave 128.4, and 180 - 128.4 = 51.6; and on test images with a known angle.
+    rot = (180.0 - rot) % 360
     par = {"1": 1, "-1": -1}.get(v.get("parity", "").strip())
     note = {1: "normal", -1: "MIRROR IMAGE"}.get(par, "unknown")
     log(f"  Solved: RA {ra:.4f}, Dec {dec:.4f}, {ps:.2f} arcsec/px, rotation {rot:.1f}, parity {par} ({note})")
@@ -574,7 +576,11 @@ def build_pages():
     return len(keep)
 
 
-def recheck(which, servers, log=print):
+def _angle_diff(a, b):
+    return (a - b + 180) % 360 - 180
+
+
+def recheck(which, servers, log=print, update=False):
     """Solve photos that are already in the catalog (from their web copies) on your own solver and mark mirror images with flip."""
     cli = [sv for sv in servers if _is_cli(sv[1])]
     if not cli:
@@ -584,7 +590,7 @@ def recheck(which, servers, log=print):
     todo = [e for e in cat if (e.get("category") or "deepsky") == "deepsky" and e.get("image") and (which == "all" or e["id"] == which)]
     if not todo:
         raise RuntimeError("No such deep-sky photo." if which != "all" else "No deep-sky photos in the catalog.")
-    changed = bad = 0
+    changed = bad = differ = updated = 0
     for e in todo:
         log(f"{e['id']}:")
         f = ROOT / e["image"]
@@ -600,6 +606,17 @@ def recheck(which, servers, log=print):
                 ra, dec, ps, rot, par = solve_any(sp, cli, hint, log)
         except RuntimeError as ex:
             bad += 1; log(f"  FAILED: {ex}"); continue
+        if e.get("ra") is not None and e.get("rotation") is not None:
+            dpos = math.hypot((ra - e["ra"]) * math.cos(math.radians(dec)), dec - e["dec"])
+            drot = _angle_diff(rot, e["rotation"])
+            if dpos > 0.05 or abs(drot) > 1.0:
+                differ += 1
+                log(f"  DIFFERENT from the catalog: position off by {dpos:.3f} deg, rotation {rot:.1f} here against {e['rotation']:.1f} in the catalog (difference {drot:+.1f}).")
+                if update:
+                    e["ra"], e["dec"], e["rotation"] = round(ra, 4), round(dec, 4), round(rot, 2); updated += 1
+                    log("  Updated ra, dec and rotation from the solve.")
+            else:
+                log("  Position and rotation agree with the catalog.")
         if par == -1 and "flip" not in e:
             e["flip"] = True; changed += 1
             log('  Mirror image: saved "flip": true.')
@@ -608,7 +625,7 @@ def recheck(which, servers, log=print):
         elif par == 1 and e.get("flip") is True:
             log('  WARNING: the catalog says "flip": true, but the solver says this photo is a normal view. Look at it in the Cosmos tab; remove "flip" if it is wrong.')
     cp.write_text(json.dumps(cat, indent=1))
-    log(f"Checked {len(todo) - bad} photos, marked {changed} as mirror images, {bad} could not be solved.")
+    log(f"Checked {len(todo) - bad} photos: {changed} marked as mirror images, {differ} differ from the catalog" + (f" ({updated} updated)" if update else (" (run again with --update to take over the new values)" if differ else "")) + f", {bad} could not be solved.")
 
 
 def sidecar(image):
@@ -631,6 +648,7 @@ def main():
     a.add_argument("--remove-samples", action="store_true", help="remove all sample photographs (ids starting with sample-)")
     a.add_argument("--exposure-seconds", dest="total_integration_time", help=argparse.SUPPRESS)
     a.add_argument("--max-size", type=int, default=2400); a.add_argument("--push", action="store_true")
+    a.add_argument("--update", action="store_true", help="with --recheck: also replace ra, dec and rotation in the catalog where the solve differs from it")
     a.add_argument("--recheck", nargs="?", const="all", metavar="ID", help="solve photos already in the catalog on your Pi and mark mirror images with flip (one id, or all deep-sky photos)")
     a.add_argument("--notes", help=argparse.SUPPRESS)
     a.add_argument("--server", metavar="WHICH", help="where to plate-solve: local (only your Pi; the default once tools/local_server.txt exists), nova (nova.astrometry.net), auto (your Pi first, then nova) or an address such as ssh:pi@host")
@@ -641,7 +659,7 @@ def main():
         if o.rebuild_pages and not (o.image or o.all or o.remove or o.remove_samples or o.template or o.list):
             return print(f"Rebuilt {build_pages()} share pages in p/.")
         if o.recheck:
-            return recheck(o.recheck, servers_for(o.server))
+            return recheck(o.recheck, servers_for(o.server), update=o.update)
         if o.list:
             for c in json.loads((ROOT / "catalog.json").read_text()):
                 print(f"{c['id']:30} {c['title']}")

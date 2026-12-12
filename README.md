@@ -126,7 +126,7 @@ Every field above can also be given on the command line, with `--` and dashes in
 | `python3 tools/add_photo.py --rebuild-pages` | Rebuilds the share pages in `p/` that give links their preview in chat apps (done automatically when you add or remove photos). |
 | `--max-size 2400` | Longest side of the web copy in pixels (default 2400). |
 | `--server local` (or `nova`, `auto`, or an address) | Where to plate-solve. `local` (the default once `tools/local_server.txt` exists) uses only your Pi, with an error if it is off (section 9). `nova` uses nova.astrometry.net (mirror images are then not detected). `auto` tries your Pi first and uses nova if the Pi cannot be reached or cannot solve the photo, for when you do not mind which one is used. `ssh:pi@raspberrypi.local` or a web address also works. The environment variable `ASTROMETRY_SERVER` sets your own default. |
-| `--recheck` (or `--recheck ID`) | Solves the deep-sky photos already in the catalog (from their web copies, with the position already in the catalog as a hint) on your Pi, and saves `"flip": true` for any that are mirror images. A photo with `"flip": false` is left alone. Needs your Pi (section 9). Use it once after setting up the Pi, to check your older photos. |
+| `--recheck` (or `--recheck ID`) | Solves the deep-sky photos already in the catalog (from their web copies, with the position already in the catalog as a hint) on your Pi, and saves `"flip": true` for any that are mirror images. A photo with `"flip": false` is left alone. It also compares the Pi's position and rotation with the catalog and reports every photo that differs (more than 0.05 degrees in position or 1 degree in rotation). Add `--update` to replace `ra`, `dec` and `rotation` in the catalog with the Pi's values for those photos. Needs your Pi (section 9). Use it once after setting up the Pi, to check your older photos. |
 | `--push` | After the change, runs `git add -A`, `git commit` and `git push` (needs the setup in section 6). It does not pull first, so if GitHub rejects the push, follow Option 2 in "Publishing updates" (section 6). |
 
 ### Photo ids, editing and adding more photos of the same object
@@ -169,7 +169,7 @@ You can add a field that the photo does not have yet in the same way, with the s
 4. Run `python3 tools/add_photo.py --all`. The old image and thumbnail are overwritten, and the photo is solved again.
 
 ### Rotation and mirrored photos
-**Rotation needs nothing from you.** The angle the solver reports is applied by the page as a clockwise turn from the north-up position (checked against the star patterns of real photos), so normal photos line up on their own. It is stored as 0 to 360 degrees.
+**Rotation needs nothing from you.** The angle the solver reports is applied by the page as a clockwise turn from the north-up position (checked against the star patterns of real photos), so normal photos line up on their own. It is stored as 0 to 360 degrees. nova.astrometry.net and the solver on your Pi measure this angle differently (on a Pleiades photo nova gave 51.57 and the Pi's solver gave 128.4, which add up to 180). The script converts the Pi's angle (180 minus the angle it reports), so both give the same number for the same photo and the catalog stays consistent whichever solver you use.
 
 **Mirrored photos are detected by the solver.** A picture can be a mirror image of the sky, for example when it was flipped while editing. The solver tells you which it is: "parity" 1 means a normal view, -1 means a mirror image. When your Pi solves a photo and finds parity -1, the script saves `"flip": true` in the catalog and the Cosmos tab draws the photo flipped so its stars line up. The log says so. Your JPEG is never flipped or edited, and the Gallery shows it as it is. To keep a photo unflipped anyway, put `"flip": false` in its JSON file before adding it (or in its entry in `catalog.json`).
 
@@ -423,7 +423,7 @@ To solve on the same computer that runs the script (for example if you install a
 | `python3 tools/add_photo.py --all --server nova` | Uses nova.astrometry.net, when you decide to. Mirror images are not detected. |
 | `python3 tools/add_photo.py --all --server auto` | Optional: your Pi first, and nova if the Pi cannot be reached or cannot solve the photo. |
 | `python3 tools/add_photo.py PHOTO.jpg --server ssh:pi@192.168.1.50` | Uses a Pi you name, just this once. |
-| `python3 tools/add_photo.py --recheck` | Re-solves the photos already in the catalog on your Pi and flips the mirror images. |
+| `python3 tools/add_photo.py --recheck` | Re-solves the photos already in the catalog on your Pi, flips the mirror images and reports photos whose position or rotation differs from the catalog. Add `--update` to correct them. |
 
 To choose another default, set the environment variable `ASTROMETRY_SERVER` to `local`, `nova` or `auto` (Mac or Linux: add for example `export ASTROMETRY_SERVER=nova` to your shell profile). A photo that already has `ra`, `dec` and `width_deg` is never sent anywhere. The `hint` (object name) is passed to the Pi too, and speeds up solving. If a photo fails on the Pi but works on nova, it probably needs smaller index files (above).
 

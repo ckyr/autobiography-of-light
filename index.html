@@ -220,6 +220,11 @@ function drawGrid(){ctx.strokeStyle='rgba(120,200,190,.38)';ctx.lineWidth=1;ctx.
  const cd=clamp(Math.round(view.dec/15)*15,-75,75),lab=(t,ra,de,dy)=>{const p=P(ra,de);if(p&&p[0]>0&&p[0]<W&&p[1]>0&&p[1]<H){ctx.strokeText(t,p[0]+4,p[1]+dy);ctx.fillText(t,p[0]+4,p[1]+dy)}};
  for(let d=-75;d<=75;d+=15)lab((d>0?'+':d<0?'−':'')+Math.abs(d)+'°',(Math.round(view.ra/30)*30+360)%360,d,-4);
  for(let a=0;a<360;a+=30)lab(a/15+'h',a,cd,13)}
+// Opening view: centred on your photographs and zoomed so that nine in ten fit on the screen (falls back to the fixed view when there are fewer than three).
+function fitHome(){const es=cat.filter(e=>onMap(e));if(es.length<3||!W)return;let x=0,y=0,z=0;for(const e of es){const a=e.ra*D,d=e.dec*D;x+=Math.cos(d)*Math.cos(a);y+=Math.cos(d)*Math.sin(a);z+=Math.sin(d)}
+ view.ra=(Math.atan2(y,x)/D+360)%360;view.dec=Math.atan2(z,Math.hypot(x,y))/D;s0=Math.sin(view.dec*D);c0=Math.cos(view.dec*D);let best=120;
+ for(let f=40;f<=120;f+=2){R=Math.min(W,H)/(4*Math.tan(f*D/4));const fit=es.map(e=>{const p=P(e.ra,e.dec);return p?Math.max(Math.abs(p[0]-W/2)/(W/2),Math.abs(p[1]-H/2)/(H/2)):9}).sort((a,b)=>a-b);if(fit[Math.ceil(.9*fit.length)-1]<=.9){best=f;break}}
+ view.fov=best;Object.assign(home,view)}
 function resize(){dpr=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;const g=Math.min(dpr,2);gc.width=Math.round(W*g);gc.height=Math.round(H*g);draw()}
 // Everything under the pointer, topmost first. Photographs at true size are tested against their real (rotated) outline.
 function hitsAt(x,y){const out=[];for(let i=hits.length-1;i>=0;i--){const h=hits[i];let ok;
@@ -349,6 +354,6 @@ $('#cats').onclick=e=>{const b=e.target.closest('button');if(b)setCol(b.dataset.
 $('#f-cat').onchange=e=>{const s=$('#sort');if(e.target.value!='all')s.value='num';else if(s.value=='num')s.value='new';gallery()};$('#f-type').onchange=gallery;$('#f-sub').onchange=gallery;$('#sort').onchange=gallery;
 function tab(t){document.body.dataset.tab=t;for(const n of['cosmos','gallery'])$('#t-'+n).setAttribute('aria-current',n==t);history.replaceState(null,'','#'+t);if(t=='cosmos')draw()}
 $('#t-cosmos').onclick=()=>tab('cosmos');$('#t-gallery').onclick=()=>tab('gallery');
-Promise.all([fetch('data/sky.json?v='+V).then(r=>r.json()),fetch('catalog.json',{cache:'no-cache'}).then(r=>r.json())]).then(([s,c])=>{sky=s;cat=c;gallery();route(true);resize()})
+Promise.all([fetch('data/sky.json?v='+V).then(r=>r.json()),fetch('catalog.json',{cache:'no-cache'}).then(r=>r.json())]).then(([s,c])=>{sky=s;cat=c;gallery();resize();fitHome();route(true)})
  .catch(()=>{$('#hint').textContent='Could not load the cosmos data. Serve this folder over HTTP, for example: python3 -m http.server';$('#hint').style.opacity=1});
 </script></body></html>

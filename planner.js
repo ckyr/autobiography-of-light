@@ -38,6 +38,11 @@ function precess(ms) {
     o.ra = ra; o.dec = dec; o.cosra = Math.cos(ra * D); o.sinra = Math.sin(ra * D); o.sind = Math.sin(dec * D); o.cosd = Math.cos(dec * D);
   }
 }
+function precessPoint(ra, dec, ms) {
+  const T = (jd(ms) - 2451545) / 36525, ze = (2306.2181 * T + .30188 * T * T) / 3600 * D, z = (2306.2181 * T + 1.09468 * T * T) / 3600 * D, th = (2004.3109 * T - .42665 * T * T) / 3600 * D, a = ra * D + ze, cd = Math.cos(dec * D), sd = Math.sin(dec * D);
+  const A = cd * Math.sin(a), B = Math.cos(th) * cd * Math.cos(a) - Math.sin(th) * sd, C = Math.sin(th) * cd * Math.cos(a) + Math.cos(th) * sd;
+  return [((Math.atan2(A, B) + z) / D + 360) % 360, Math.asin(clamp(C, -1, 1)) / D];
+}
 // The dark part of the night belonging to a date: start, end (ms), or a note if there is none.
 function nightFor(loc, ds, mode) {
   const thr = { astro: -18, naut: -12, sun: -.833 }[mode] ?? -18, [y, m, d] = ds.split('-').map(Number), noon = Date.UTC(y, m - 1, d, 12) - loc.lon / 15 * 36e5, st = 3e5;
@@ -394,11 +399,45 @@ function editLoc(L0) {
 <h3 style="margin:.8rem 0 .3rem;font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)">Your horizon</h3>
 <p class="msg">Compass direction across, height of the skyline up. Drag on the picture to draw the top of your trees and buildings; north is at both ends, east at one quarter, south in the middle. Eraser puts the horizon back to flat.</p>
 <canvas id="le-cv"></canvas><div class="msg" id="le-read">&nbsp;</div>
-<div class="bt"><button class="b" id="le-draw">Draw</button><button class="b" id="le-erase">Erase</button><button class="b" id="le-smooth">Smooth</button><button class="b" id="le-flat">Flat horizon</button><button class="b" id="le-up">Raise all 1°</button><button class="b" id="le-down">Lower all 1°</button><button class="b" id="le-import">Import...</button><button class="b" id="le-export">Export</button><input type="file" id="le-file" accept=".json,.csv,.txt" hidden></div>
+<div class="bt"><button class="b" id="le-draw">Draw</button><button class="b" id="le-erase">Erase</button><button class="b" id="le-smooth">Smooth</button><button class="b" id="le-flat">Flat horizon</button><button class="b" id="le-up">Raise all 1°</button><button class="b" id="le-down">Lower all 1°</button><button class="b" id="le-trace">Trace with camera</button><button class="b" id="le-import">Import...</button><button class="b" id="le-export">Export</button><input type="file" id="le-file" accept=".json,.csv,.txt" hidden></div>
+<h3 style="margin:.8rem 0 .3rem;font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)">Saved camera traces</h3><div id="le-trs"></div>
 <p class="msg">Import takes a saved horizon (.json) or a text file with one "azimuth, altitude" pair per line (azimuth 0 to 360 from north).</p>
 <div class="bt" style="justify-content:space-between"><span><button class="b" id="le-save">Save</button> <button class="b" id="le-cancel">Cancel</button></span>${isNew ? '' : '<button class="b" id="le-del">Delete this location</button>'}</div></div>`;
   m.classList.add('open'); $('#le-name').value = L.name; $('#le-lat').value = L.lat; $('#le-lon').value = L.lon; $('#le-tz').value = L.tz;
   const cv = $('#le-cv'); let ymax = 60;
+  const TCOL = ['#ff9f43', '#54a0ff', '#1dd1a1', '#ff6b9d', '#feca57', '#a29bfe'], q = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  L.traces = L.traces || [];
+  const good = t => (t.cal == 'sun' || t.cal == 'polaris') && (t.drift || 0) <= 2, sel = new Set(L.traces.filter(good).map(t => t.id));
+  const badge = t => t.cal == 'sun' || t.cal == 'polaris' ? ((t.drift || 0) > 2 ? [`${t.cal == 'sun' ? 'Sun' : 'Polaris'}, but drifted ${t.drift}°`, '#ffcf70'] : [`${t.cal == 'sun' ? 'Sun' : 'Polaris'} calibrated`, '#8fd19e']) : t.cal == 'compass' ? [`Compass only${t.decl != null ? `, declination ${t.decl}° applied` : ''}`, '#ffcf70'] : ['Not calibrated', '#ff9a8a'];
+  const deviceName = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : 'Computer'; };
+  const chosen = () => L.traces.filter(t => sel.has(t.id));
+  function compare(A, B) {   // average and largest difference where both traced, and the sideways shift that makes them agree best
+    const dif = sh => { let n = 0, sum = 0, mx = 0; for (let b = 0; b < 360; b++) { const x = A.h[b], y = B.h[(b + sh + 360) % 360]; if (x == null || y == null) continue; const d = Math.abs(x - y); n++; sum += d; mx = Math.max(mx, d); } return { n, mean: n ? sum / n : 0, max: mx }; };
+    const d0 = dif(0); if (d0.n < 30) return `${q(A.name)} and ${q(B.name)} overlap on only ${d0.n} directions.`;
+    let best = 0, bm = d0.mean; for (let sh = -15; sh <= 15; sh++) { const d = dif(sh); if (d.n >= 30 && d.mean < bm) { bm = d.mean; best = sh; } }
+    return `${q(A.name)} and ${q(B.name)}: differ by ${d0.mean.toFixed(1)}° on average, up to ${d0.max.toFixed(0)}° (${d0.n} directions)` + (best && bm < d0.mean * .7 ? `. They agree much better (${bm.toFixed(1)}°) if the second is turned ${best > 0 ? '' : '-'}${Math.abs(best)}° in direction, so one compass was probably off by that much.` : '.');
+  }
+  function paintTraces() {
+    const box = $('#le-trs'), T = L.traces;
+    if (!T.length) { box.innerHTML = '<p class="msg">Each camera trace you make is saved here with a note on how it was calibrated, so you can compare several (for example iPhone and iPad) and keep the ones you trust.</p>'; return paint(); }
+    box.innerHTML = T.map((t, i) => { const [bt, bc] = badge(t); return `<div style="display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;margin:.3rem 0"><input type="checkbox" data-id="${t.id}" ${sel.has(t.id) ? 'checked' : ''} title="Use this trace"><span style="width:10px;height:10px;border-radius:50%;background:${TCOL[i % 6]}"></span><input data-nm="${t.id}" value="${q(t.name)}" style="flex:1;min-width:8rem"><span style="font:.7rem system-ui;border:1px solid ${bc};color:${bc};border-radius:9px;padding:.05rem .45rem">${q(bt)}</span><span class="msg" style="margin:0">${t.n} of 360 directions, ${new Date(t.at).toLocaleDateString()}</span><button class="b" data-del="${t.id}">Delete</button></div>`; }).join('')
+      + `<div id="le-st" class="msg"></div><div class="bt"><label>Combine by <select id="le-meth"><option value="avg">average</option><option value="max">highest value</option></select></label><button class="b" id="le-use">Use ticked traces for the horizon</button></div>`;
+    const C = chosen(), lines = []; for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length && lines.length < 6; j++) lines.push(compare(C[i], C[j]));
+    $('#le-st').innerHTML = (C.length ? `${C.length} ticked. ` : 'Tick the traces to use. ') + (C.some(t => !good(t)) ? 'Amber or red labels mean the compass direction may be off. ' : '') + lines.map(l => '<br>' + l).join('');
+    paint();
+  }
+  $('#le-trs').onchange = e => { const t = e.target; if (t.dataset.id) { t.checked ? sel.add(t.dataset.id) : sel.delete(t.dataset.id); paintTraces(); } else if (t.dataset.nm) { const x = L.traces.find(z => z.id == t.dataset.nm); if (x) x.name = t.value.trim() || x.name; } };
+  $('#le-trs').onclick = e => {
+    const d = e.target.dataset && e.target.dataset.del; if (d) { L.traces = L.traces.filter(t => t.id != d); sel.delete(d); return paintTraces(); }
+    if (e.target.id == 'le-use') {
+      const C = chosen(); if (!C.length) return note('Tick at least one trace first.'); const mx = $('#le-meth').value == 'max', out = new Array(360).fill(null);
+      for (let b = 0; b < 360; b++) { const v = C.map(t => t.h[b]).filter(x => x != null); if (v.length) out[b] = Math.round((mx ? Math.max(...v) : v.reduce((a, c) => a + c, 0) / v.length) * 2) / 2; }
+      const have = i => out[(i + 360) % 360] != null;
+      for (let b = 0; b < 360; b++) if (!have(b)) { let l = 1, r = 1; while (l <= 4 && !have(b - l)) l++; while (r <= 4 && !have(b + r)) r++; if (l <= 4 && r <= 4) { const a = out[(b - l + 360) % 360], c = out[(b + r) % 360]; out[b] = Math.round((a + (c - a) * l / (l + r)) * 2) / 2; } }
+      let kept = 0; for (let b = 0; b < 360; b++) if (out[b] == null) kept++; else L.horizon[b] = out[b];
+      paint(); note(`Horizon set from ${C.length} trace${C.length > 1 ? 's' : ''} (${mx ? 'highest value' : 'average'}).` + (kept ? ` ${kept} directions were not traced and keep their old value.` : '') + ' Press Save to keep it.');
+    }
+  };
   const paint = () => {
     const [x, w, h] = setup(cv, 220); ymax = Math.max(...L.horizon) > 55 ? 90 : 60; x.clearRect(0, 0, w, h);
     const X = a => a / 360 * w, Y = v => h - 14 - (h - 20) * v / ymax; x.font = '10px system-ui'; x.fillStyle = '#8a95b0'; x.strokeStyle = '#18233f';
@@ -406,6 +445,7 @@ function editLoc(L0) {
     [['N', 0], ['E', 90], ['S', 180], ['W', 270], ['N', 360]].forEach(([n, a]) => { x.beginPath(); x.moveTo(X(a), 0); x.lineTo(X(a), h - 14); x.stroke(); x.textAlign = a == 0 ? 'left' : a == 360 ? 'right' : 'center'; x.fillText(n, X(a) + (a == 0 ? 3 : a == 360 ? -3 : 0), h - 3); }); x.textAlign = 'left';
     x.beginPath(); x.moveTo(0, h - 14); for (let a = 0; a < 360; a++) x.lineTo(X(a + .5), Y(L.horizon[a])); x.lineTo(w, h - 14); x.closePath(); x.fillStyle = 'rgba(130,140,165,.45)'; x.fill();
     x.strokeStyle = '#c9d3ee'; x.lineWidth = 1.5; x.beginPath(); for (let a = 0; a < 360; a++) { const px = X(a + .5); a ? x.lineTo(px, Y(L.horizon[a])) : x.moveTo(px, Y(L.horizon[a])); } x.stroke(); x.lineWidth = 1;
+    L.traces.forEach((t, i) => { if (!sel.has(t.id)) return; x.strokeStyle = TCOL[i % 6]; x.lineWidth = 1.2; x.beginPath(); let pen = false; for (let a = 0; a < 360; a++) { const v = t.h[a]; if (v == null) { pen = false; continue; } pen ? x.lineTo(X(a + .5), Y(v)) : x.moveTo(X(a + .5), Y(v)); pen = true; } x.stroke(); }); x.lineWidth = 1;
   };
   const val = e => { const r = cv.getBoundingClientRect(); const v = (r.bottom - 14 - e.clientY) / (r.height - 20) * ymax; return clamp(Math.round(v * 2) / 2, 0, 90); };
   let last = null;
@@ -418,6 +458,18 @@ function editLoc(L0) {
   mk('#le-geo', () => { if (!navigator.geolocation) return note('Your browser cannot share its location.'); navigator.geolocation.getCurrentPosition(p => { $('#le-lat').value = p.coords.latitude.toFixed(4); $('#le-lon').value = p.coords.longitude.toFixed(4); $('#le-tz').value = Intl.DateTimeFormat().resolvedOptions().timeZone; }, () => note('Location was not shared. Type the coordinates.'), { timeout: 15000 }); });
   mk('#le-export', () => { const b = new Blob([JSON.stringify({ name: $('#le-name').value, horizon: L.horizon }, null, 1)], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'horizon-' + ($('#le-name').value || 'location').replace(/[^A-Za-z0-9 _-]/g, '') + '.json'; a.click(); });
   mk('#le-import', () => $('#le-file').click());
+  mk('#le-trace', async () => {
+    const lat = parseFloat($('#le-lat').value), lon = parseFloat($('#le-lon').value);
+    if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return note('Fill in the latitude and longitude first: the Sun or Polaris is used to find true north.');
+    if (!window.Trace) await new Promise(ok => { const sc = document.createElement('script'); sc.src = 'trace.js?v=' + VER; sc.onload = ok; sc.onerror = () => { note('trace.js could not be loaded.'); ok(); }; document.head.appendChild(sc); });
+    if (window.Trace) Trace.open({ lat, lon, horizon: L.horizon, onDone: (hz, n, meta) => {
+      const dev = deviceName(), t = { id: uid(), name: `${dev}, ${new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`, device: dev, at: Date.now(), cal: meta.cal, drift: meta.drift, decl: meta.decl, n, h: meta.h };
+      L.traces.push(t); while (L.traces.length > 12) { const o = L.traces.shift(); sel.delete(o.id); }
+      const flat = Math.max(...L.horizon) <= .5; if (flat) { L.horizon = hz; sel.add(t.id); } else if (good(t)) sel.add(t.id);
+      paintTraces(); $('#le-trs').scrollIntoView({ block: 'nearest' });
+      note(flat ? `Traced ${n} of 360 directions and used it as your horizon. Check the drawing, then press Save.` : `Trace saved (${n} of 360 directions). Your current horizon was left as it is: tick the traces you trust and press "Use ticked traces for the horizon".`);
+    } });
+  });
   $('#le-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; const t = await f.text(); try { const hz = parseHorizon(t); if (!hz) throw 0; L.horizon = hz; paint(); } catch { note('Could not read that file as a horizon.'); } };
   mk('#le-cancel', () => m.classList.remove('open'));
   mk('#le-save', () => {
@@ -428,7 +480,7 @@ function editLoc(L0) {
   });
   if (!isNew) mk('#le-del', () => { if (!confirm(`Delete "${L.name}"? This also removes it from your account.`)) return; S.locations = S.locations.filter(l => l.id != L.id); S.deleted[L.id] = Date.now(); S.active = S.locations[0]?.id || null; save(); m.classList.remove('open'); refreshAll(); });
   addEventListener('keydown', function esc2(e) { if (e.key == 'Escape' && m.classList.contains('open')) { m.classList.remove('open'); } if (!m.classList.contains('open')) removeEventListener('keydown', esc2); });
-  paint(); setTimeout(paint, 50);
+  paintTraces(); setTimeout(paint, 50);
 }
 function parseHorizon(t) {
   let pts = [];
@@ -472,5 +524,5 @@ async function open() {
     refreshAll();
   } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
 }
-window.Planner = { open, _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
+window.Planner = { open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
 })();

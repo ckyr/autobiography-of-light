@@ -1,8 +1,9 @@
-// Sign-in and cloud copy for the Planner tab (Firebase, the same service your stringing app uses).
-// Leave this as it is to keep locations on this device only. To keep them in your Google account, replace the
-// line below with the web app settings from the Firebase console (Project settings > Your apps), for example:
-//
-// window.PLANNER_FIREBASE = { apiKey: "...", authDomain: "...firebaseapp.com", projectId: "...", appId: "..." };
-//
-// These settings are not secret. What keeps your data private is the Firestore rule described in the README.
-window.PLANNER_FIREBASE = null;
+window.PLANNER_FIREBASE = {
+  apiKey: "AIzaSyCpIv1mZbfk-zJg3OpQlS57dCZgahKXNAU",
+  authDomain: "ert300-bd4fb.firebaseapp.com",
+  projectId: "ert300-bd4fb",
+  storageBucket: "ert300-bd4fb.firebasestorage.app",
+  messagingSenderId: "384187971354",
+  appId: "1:384187971354:web:7603d8d038262126641ea3",
+  measurementId: "G-HCN581SJJD"
+};

@@ -83,6 +83,11 @@ def _phase_name(angle, frac):
     return "Waxing gibbous" if waxing else "Waning gibbous"
 
 
+def _cname(n):
+    """The library spells one name differently from the IAU list."""
+    return {"Camelopardis": "Camelopardalis"}.get(n, n)
+
+
 def moon_info(dt):
     import astronomy
     t = _time(astronomy, dt)
@@ -102,7 +107,7 @@ def moon_info(dt):
     out = {"phase": _phase_name(angle, frac), "illumination_percent": round(frac * 100, 1),
            "moon_distance_km": int(round(km)),
            "moon_angular_diameter_arcmin": round(math.degrees(2 * math.asin(MOON_RADIUS_KM / km)) * 60, 1),
-           "constellation": astronomy.Constellation(eq.ra, eq.dec).name}
+           "constellation": _cname(astronomy.Constellation(eq.ra, eq.dec).name)}
     if new is not None:
         age = t.ut - new.ut
         out["moon_age_days"] = round(0.0 if age > SYNODIC_MONTH - 0.5 else age, 1)   # right at a new moon the search finds the previous one
@@ -120,7 +125,7 @@ def sun_info(dt):
     eq = astronomy.EquatorFromVector(vec)
     return {"planet_distance_au": round(au, 3), "planet_distance_million_km": round(km / 1e6, 1),
             "apparent_diameter_arcmin": round(math.degrees(2 * math.asin(SUN_RADIUS_KM / km)) * 60, 1),
-            "constellation": astronomy.Constellation(eq.ra, eq.dec).name}
+            "constellation": _cname(astronomy.Constellation(eq.ra, eq.dec).name)}
 
 
 def planet_info(name, dt):
@@ -139,4 +144,10 @@ def planet_info(name, dt):
     return {"planet_distance_au": round(au, 3), "planet_distance_million_km": round(km / 1e6, 1),
             "apparent_diameter_arcsec": round(math.degrees(2 * math.asin(PLANET_RADIUS_KM[name] / km)) * 3600, 1),
             "illumination_percent": round(ill.phase_fraction * 100, 1), "magnitude": round(ill.mag, 1),
-            "constellation": astronomy.Constellation(eq.ra, eq.dec).name}
+            "constellation": _cname(astronomy.Constellation(eq.ra, eq.dec).name)}
+
+
+def constellation(ra_deg, dec_deg):
+    """The constellation (full name) that holds a J2000 position."""
+    import astronomy
+    return _cname(astronomy.Constellation(ra_deg / 15.0, dec_deg).name)

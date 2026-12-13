@@ -188,7 +188,7 @@ def template_for(category):
                 ("hint", "object name that speeds up solving, for example M31", ""),
                 ("object_type", "filled in automatically; type here to override", ""),
                 ("messier", "number only; filled in automatically", ""), ("caldwell", "number only; filled in automatically", ""),
-                ("constellation", "name, optional", ""),
+                ("constellation", "filled in from the position if left blank", ""),
                 ("ra", "decimal degrees (J2000); only to skip astrometry.net", ""), ("dec", "decimal degrees (J2000); only to skip astrometry.net", ""),
                 ("width_deg", "degrees, width of the picture on the sky; only to skip astrometry.net", ""),
                 ("rotation", "degrees clockwise, as astrometry.net reports it; only to skip astrometry.net", ""),
@@ -502,6 +502,12 @@ def add_photo(image, meta, key=None, max_size=2400, log=print, servers=None):
         m.setdefault("object_type", TYPES.get(obj[1], "Other"))
         if obj[5]: m.setdefault("messier", obj[5])
         if obj[6]: m.setdefault("caldwell", obj[6])
+    if category == "deepsky" and blank(m.get("constellation")):
+        try:
+            m["constellation"] = skycalc.constellation(ra, dec)
+            log(f"  Constellation (from the position): {m['constellation']}.")
+        except ImportError:
+            log("  Constellation not filled in: run 'pip install astronomy-engine' and use --constellations, or type it in by hand.")
     if "total_integration_time" not in m and "sub_exposure_seconds" in m and "frames" in m:
         m["total_integration_time"] = m["sub_exposure_seconds"] * m["frames"]
     m["date"] = skycalc.norm_date(m.get("date")) or m.get("date") or exif_date(orig)   # always stored as YYYY-MM-DD
@@ -701,6 +707,7 @@ def main():
     a.add_argument("--all", action="store_true", help="add every photo in the import folder")
     a.add_argument("--template", metavar="NAME", help="create import/NAME.json to fill in (with --category moon, solarsystem or nightsky for those kinds)")
     a.add_argument("--list", action="store_true"); a.add_argument("--remove", metavar="ID")
+    a.add_argument("--constellations", action="store_true", help="fill in the constellation of every deep-sky photo in the catalog that has a position but no constellation")
     a.add_argument("--rebuild-pages", action="store_true", help="rebuild the share pages in p/ for every photo (done automatically whenever you add or remove photos)")
     a.add_argument("--remove-samples", action="store_true", help="remove all sample photographs (ids starting with sample-)")
     a.add_argument("--exposure-seconds", dest="total_integration_time", help=argparse.SUPPRESS)
@@ -715,6 +722,21 @@ def main():
     try:
         if o.rebuild_pages and not (o.image or o.all or o.remove or o.remove_samples or o.template or o.list):
             return print(f"Rebuilt {build_pages()} share pages in p/.")
+        if o.constellations and not (o.image or o.all or o.remove or o.remove_samples or o.template or o.list):
+            try:
+                import astronomy  # noqa: F401
+            except ImportError:
+                return print("This needs the astronomy-engine package: pip install astronomy-engine")
+            cp = ROOT / "catalog.json"
+            cat = json.loads(cp.read_text())
+            n = 0
+            for e in cat:
+                if (e.get("category") or "deepsky") == "deepsky" and e.get("ra") is not None and e.get("dec") is not None and blank(e.get("constellation")):
+                    e["constellation"] = skycalc.constellation(e["ra"], e["dec"]); n += 1
+                    print(f"  {e['id']:30} {e['constellation']}")
+            if n:
+                cp.write_text(json.dumps(cat, indent=1))
+            return print(f"Constellation added to {n} photograph{'' if n == 1 else 's'}." if n else "Every deep-sky photograph already has a constellation.")
         if o.recheck:
             return recheck(o.recheck, servers_for(o.server), update=o.update)
         if o.list:

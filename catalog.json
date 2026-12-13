@@ -25,7 +25,8 @@
   "rotation": 0.05,
   "v": 1795298151,
   "image": "photos/andromedaoct26.jpg",
-  "thumb": "photos/thumbs/andromedaoct26.jpg"
+  "thumb": "photos/thumbs/andromedaoct26.jpg",
+  "constellation": "Andromeda"
  },
  {
   "id": "triangulumoct26",
@@ -53,7 +54,8 @@
   "rotation": 53.84,
   "v": 1795298171,
   "image": "photos/triangulumoct26.jpg",
-  "thumb": "photos/thumbs/triangulumoct26.jpg"
+  "thumb": "photos/thumbs/triangulumoct26.jpg",
+  "constellation": "Triangulum"
  },
  {
   "id": "wizardoct26",
@@ -80,7 +82,8 @@
   "rotation": 114.52,
   "v": 1795298199,
   "image": "photos/wizardoct26.jpg",
-  "thumb": "photos/thumbs/wizardoct26.jpg"
+  "thumb": "photos/thumbs/wizardoct26.jpg",
+  "constellation": "Cepheus"
  },
  {
   "id": "m13oct26",
@@ -107,7 +110,8 @@
   "rotation": 296.35,
   "v": 1795299849,
   "image": "photos/m13oct26.jpg",
-  "thumb": "photos/thumbs/m13oct26.jpg"
+  "thumb": "photos/thumbs/m13oct26.jpg",
+  "constellation": "Hercules"
  },
  {
   "id": "owloct26",
@@ -134,7 +138,8 @@
   "rotation": 94.4,
   "v": 1795299871,
   "image": "photos/owloct26.jpg",
-  "thumb": "photos/thumbs/owloct26.jpg"
+  "thumb": "photos/thumbs/owloct26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "doubleoct26",
@@ -160,7 +165,8 @@
   "rotation": 92.65,
   "v": 1795299891,
   "image": "photos/doubleoct26.jpg",
-  "thumb": "photos/thumbs/doubleoct26.jpg"
+  "thumb": "photos/thumbs/doubleoct26.jpg",
+  "constellation": "Perseus"
  },
  {
   "id": "lobsteroct26",
@@ -186,7 +192,8 @@
   "rotation": 110.62,
   "v": 1795299918,
   "image": "photos/lobsteroct26.jpg",
-  "thumb": "photos/thumbs/lobsteroct26.jpg"
+  "thumb": "photos/thumbs/lobsteroct26.jpg",
+  "constellation": "Cepheus"
  },
  {
   "id": "heartnov26",
@@ -214,7 +221,8 @@
   "rotation": 271.1,
   "v": 1795301449,
   "image": "photos/heartnov26.jpg",
-  "thumb": "photos/thumbs/heartnov26.jpg"
+  "thumb": "photos/thumbs/heartnov26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "soulnov26",
@@ -242,7 +250,8 @@
   "rotation": 0.64,
   "v": 1795301468,
   "image": "photos/soulnov26.jpg",
-  "thumb": "photos/thumbs/soulnov26.jpg"
+  "thumb": "photos/thumbs/soulnov26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "pleiadesnov26",
@@ -269,7 +278,8 @@
   "rotation": 51.57,
   "v": 1795301488,
   "image": "photos/pleiadesnov26.jpg",
-  "thumb": "photos/thumbs/pleiadesnov26.jpg"
+  "thumb": "photos/thumbs/pleiadesnov26.jpg",
+  "constellation": "Taurus"
  },
  {
   "id": "pacmannov26",
@@ -296,7 +306,8 @@
   "rotation": 20.01,
   "v": 1795301508,
   "image": "photos/pacmannov26.jpg",
-  "thumb": "photos/thumbs/pacmannov26.jpg"
+  "thumb": "photos/thumbs/pacmannov26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "fishheadnov26",
@@ -323,7 +334,8 @@
   "rotation": 344.25,
   "v": 1795301528,
   "image": "photos/fishheadnov26.jpg",
-  "thumb": "photos/thumbs/fishheadnov26.jpg"
+  "thumb": "photos/thumbs/fishheadnov26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "hiddennov26",
@@ -350,7 +362,8 @@
   "rotation": 94.65,
   "v": 1795301736,
   "image": "photos/hiddennov26.jpg",
-  "thumb": "photos/thumbs/hiddennov26.jpg"
+  "thumb": "photos/thumbs/hiddennov26.jpg",
+  "constellation": "Camelopardalis"
  },
  {
   "id": "m103nov26",
@@ -377,7 +390,8 @@
   "rotation": 108.11,
   "v": 1795314255,
   "image": "photos/m103nov26.jpg",
-  "thumb": "photos/thumbs/m103nov26.jpg"
+  "thumb": "photos/thumbs/m103nov26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "ngc188nov26",
@@ -404,7 +418,8 @@
   "rotation": 183.34,
   "v": 1795314272,
   "image": "photos/ngc188nov26.jpg",
-  "thumb": "photos/thumbs/ngc188nov26.jpg"
+  "thumb": "photos/thumbs/ngc188nov26.jpg",
+  "constellation": "Cepheus"
  },
  {
   "id": "ngc752nov26",
@@ -431,7 +446,8 @@
   "rotation": 71.17,
   "v": 1795314288,
   "image": "photos/ngc752nov26.jpg",
-  "thumb": "photos/thumbs/ngc752nov26.jpg"
+  "thumb": "photos/thumbs/ngc752nov26.jpg",
+  "constellation": "Andromeda"
  },
  {
   "id": "m34nov26",
@@ -458,7 +474,8 @@
   "rotation": 80.23,
   "v": 1795314398,
   "image": "photos/m34nov26.jpg",
-  "thumb": "photos/thumbs/m34nov26.jpg"
+  "thumb": "photos/thumbs/m34nov26.jpg",
+  "constellation": "Perseus"
  },
  {
   "id": "milosbalcony",
@@ -725,7 +742,8 @@
   "rotation": 16.82,
   "v": 1796355649,
   "image": "photos/crescentdec26.jpg",
-  "thumb": "photos/thumbs/crescentdec26.jpg"
+  "thumb": "photos/thumbs/crescentdec26.jpg",
+  "constellation": "Cygnus"
  },
  {
   "id": "ic405dec26",
@@ -752,7 +770,8 @@
   "rotation": 306.07,
   "v": 1797086108,
   "image": "photos/ic405dec26.jpg",
-  "thumb": "photos/thumbs/ic405dec26.jpg"
+  "thumb": "photos/thumbs/ic405dec26.jpg",
+  "constellation": "Auriga"
  },
  {
   "id": "ic443dec26",
@@ -778,7 +797,8 @@
   "rotation": 45.16,
   "v": 1797086125,
   "image": "photos/ic443dec26.jpg",
-  "thumb": "photos/thumbs/ic443dec26.jpg"
+  "thumb": "photos/thumbs/ic443dec26.jpg",
+  "constellation": "Gemini"
  },
  {
   "id": "m15dec26",
@@ -805,7 +825,8 @@
   "rotation": 324.47,
   "v": 1797086138,
   "image": "photos/m15dec26.jpg",
-  "thumb": "photos/thumbs/m15dec26.jpg"
+  "thumb": "photos/thumbs/m15dec26.jpg",
+  "constellation": "Pegasus"
  },
  {
   "id": "m39dec26",
@@ -832,7 +853,8 @@
   "rotation": 268.43,
   "v": 1797086156,
   "image": "photos/m39dec26.jpg",
-  "thumb": "photos/thumbs/m39dec26.jpg"
+  "thumb": "photos/thumbs/m39dec26.jpg",
+  "constellation": "Cygnus"
  },
  {
   "id": "m38dec26",
@@ -859,7 +881,8 @@
   "rotation": 66.8,
   "v": 1797091199,
   "image": "photos/m38dec26.jpg",
-  "thumb": "photos/thumbs/m38dec26.jpg"
+  "thumb": "photos/thumbs/m38dec26.jpg",
+  "constellation": "Auriga"
  },
  {
   "id": "m50dec26",
@@ -886,7 +909,8 @@
   "rotation": 339.83,
   "v": 1797091212,
   "image": "photos/m50dec26.jpg",
-  "thumb": "photos/thumbs/m50dec26.jpg"
+  "thumb": "photos/thumbs/m50dec26.jpg",
+  "constellation": "Monoceros"
  },
  {
   "id": "m67dec26",
@@ -913,7 +937,8 @@
   "rotation": 27.67,
   "v": 1797091223,
   "image": "photos/m67dec26.jpg",
-  "thumb": "photos/thumbs/m67dec26.jpg"
+  "thumb": "photos/thumbs/m67dec26.jpg",
+  "constellation": "Cancer"
  },
  {
   "id": "m48dec26",
@@ -940,7 +965,8 @@
   "rotation": 341.47,
   "v": 1797091415,
   "image": "photos/m48dec26.jpg",
-  "thumb": "photos/thumbs/m48dec26.jpg"
+  "thumb": "photos/thumbs/m48dec26.jpg",
+  "constellation": "Hydra"
  },
  {
   "id": "m44dec26",
@@ -967,7 +993,8 @@
   "rotation": 44.88,
   "v": 1797091456,
   "image": "photos/m44dec26.jpg",
-  "thumb": "photos/thumbs/m44dec26.jpg"
+  "thumb": "photos/thumbs/m44dec26.jpg",
+  "constellation": "Cancer"
  },
  {
   "id": "sun20261031",
@@ -1014,7 +1041,8 @@
   "rotation": 134.31,
   "v": 1797128111,
   "image": "photos/ngc663dec26.jpg",
-  "thumb": "photos/thumbs/ngc663dec26.jpg"
+  "thumb": "photos/thumbs/ngc663dec26.jpg",
+  "constellation": "Cassiopeia"
  },
  {
   "id": "moon12dec26",

@@ -473,6 +473,37 @@ Photos too small to show at true size appear as thumbnails. Neighbouring thumbna
 
 **Overlapping photos.** Where photos overlap, the smaller field is on top by default. Move the pointer over a photo and it comes to the front with a white outline, so you can see all of it, and moving away puts it back. Only the real outline of a photo counts, not a circle around it. **Identical frames** (the same place and size, for example two versions of the same shot) hide each other, so the top one shows a round count badge in its corner. Hover over the badge, or tap it on a phone, to open a list with a thumbnail of each photo and click one to open it. Pointing at a photo in that list brings it to the front on the map with the white outline, so you can compare identical frames one after the other (on a merged thumbnail, the marker shows that photo's thumbnail). The same badge appears on merged thumbnails when zoomed out. Touch screens have no hover, so tapping a photo opens it as before.
 
+## 11. The Planner tab: what can I photograph from my own yard?
+
+The Planner shows which objects are above **your** horizon (trees, roofs and all) on a chosen night, how long, and where they cross the sky. Everything is calculated in the browser from the object list in `data/objects.json`; nothing about your location is part of the website's files.
+
+**First use.** Open the Planner tab and press **Add a location**. Give it a name, the latitude and longitude (north and east are positive; **Use my location** fills them in), and the time zone. Then draw your horizon: drag across the picture to trace the top of the trees and buildings (compass direction across, height up; north at both ends, east at one quarter, south in the middle). **Smooth**, **Raise/Lower**, **Erase** and **Flat horizon** help, and **Import** reads a saved horizon (.json) or a text file with one "azimuth, altitude" pair per line. You can keep several locations (front yard, back yard, a dark site); each has its own horizon.
+
+**Choosing a night.** Pick the date and what dark means (astronomical night, nautical twilight, or sunset to sunrise). **Only between** limits the counting to a window of the night, for example 9 pm to 1 am (a window that crosses midnight works). The line above the list shows when it is dark at your location.
+
+**The list.** Every object gets its **usable hours**: time clear of your obstructions, above the minimum altitude, and below the altitude limit. The limit is for Alt/Az mounts that cannot follow an object near the zenith; it starts at 80 degrees and you can change it (set 90 to ignore it). Objects that pass above the limit are marked in red with the hours spent there, and a checkbox leaves them out. A green tick means the object is in one of your own photographs, read from your photo catalogue (by name, or because it lies inside the picture). Filters: catalogue (Messier, Caldwell, NGC, IC, Sharpless, Barnard), type, brightness, size, hours, not yet photographed or already photographed, and size against your frame. The search box finds names such as M31, NGC 7000, Pacman or Sh2-190, and Enter opens the first match.
+
+**One object.** The round map has the point overhead in the middle, north at the top and east on the left, as you see the sky looking up. It shows your horizon, stars and constellation lines, the right-ascension and declination grid, the celestial pole, and the object's path through the night: **yellow** where it is clear, **red** above the altitude limit, **grey and dashed** where an obstruction hides it. Move the slider to see the sky at any time. The chart under it shows the height through the night against what stands in the way in that direction. Hour marks use the location's own time zone.
+
+**Frames.** **Edit** next to Frame saves the field of view (width by height in degrees) of a telescope or camera. The list then shows each object as a percentage of the short side of the frame, and you can show only objects that fit (10 to 90 per cent), those too big for one frame (a mosaic), or those too small. Sizes are the long axis of each object as listed in the catalogue; they are a guide, since very faint outer parts are not counted.
+
+**Saving, and your account.** Without any setup, locations, horizons and frames are saved in this browser only. To keep them in your Google account and use them on your phone, iPad and computer, set up sign-in once (it works the way the stringing app does, with Firebase):
+1. In the Firebase console, open the project of your stringing app. **Authentication > Settings > Authorized domains > Add domain**: `cosmos.ckyr.us`. (Google sign-in is already switched on there.)
+2. **Project settings > General > Your apps**: add a web app (or use the existing one) and copy its `firebaseConfig`. Paste it into `firebase-config.js` in place of `window.PLANNER_FIREBASE = null;`, like this: `window.PLANNER_FIREBASE = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };` These settings are not secret.
+3. **Firestore Database > Rules.** Add this block next to your existing rules, inside `match /databases/{database}/documents { ... }`, and keep everything that is already there so the stringing app is not affected:
+   ```
+   match /plannerUsers/{userId} {
+     allow read, write: if request.auth != null && request.auth.uid == userId;
+   }
+   ```
+   Press **Publish**. This is what makes the data private: only the signed-in owner can read or write their own document.
+4. If the API key of that Firebase project is restricted to certain websites (Google Cloud console > APIs and services > Credentials), add `https://cosmos.ckyr.us/*` to the allowed referrers.
+5. Publish the site. In the Planner tab press **Sign in with Google to keep it in your account**. This device's locations are merged with what is already in your account (the newest edit of each location wins), and from then on changes are saved automatically. Deleting a location removes it everywhere.
+
+Your latitude and longitude are never written into any file of the website; they live in your browser and in your own Firestore document.
+
+**Updating the object list.** `data/objects.json` is made by `python3 tools/build_objects.py` from OpenNGC (about 6,900 objects: nebulae, clusters, and galaxies that are bright or big enough to matter, with sizes, magnitudes, Messier and Caldwell numbers). It downloads OpenNGC once into `tools/openngc/`. Extra catalogues (Sharpless, Barnard) are read from CSV files in `tools/extra/` with the columns `id;name;type;ra_deg;dec_deg;mag;major_arcmin;minor_arcmin;constellation`; run the builder again after adding one. Positions are moved from the year 2000 to the date you are planning, and agree with the Astronomy Engine library to a few thousandths of a degree.
+
 ## Speed on desktop computers
 The Milky Way is drawn by the graphics card (WebGL), at the full resolution of your screen, so dragging and zooming stay smooth even in a large window. The page also redraws at most once per screen refresh however many mouse or trackpad events arrive, and it draws the constellation names with a thin dark outline instead of a blurred shadow, which is much cheaper. If a browser has no WebGL, or it fails, the page quietly falls back to the slower drawing on the processor, which is what older versions always used.
 - Add `?fps` to the address (for example `https://cosmos.ckyr.us/?fps`) to show a small readout of redraws per second, milliseconds per redraw and whether the Milky Way is drawn by the GPU or the CPU.
@@ -493,4 +524,5 @@ Browsers keep copies of files, which is why a refresh was needed while you teste
 - Background information about objects comes from Wikipedia (https://www.wikipedia.org) and Telescopius (https://telescopius.com). Rewrite it in your own words, or use it under its licence, as described under "Wiki text and credits".
 - Light pollution (Bortle) values: https://lightpollutionmap.app.
 - `data/milkyway.jpg` is made from the Milky Way background of Deep Star Maps 2020 by NASA's Scientific Visualization Studio (https://svs.gsfc.nasa.gov/4851), tone-mapped, cleaned of faint-star grain and resized (4096x2048 or 6144x3072, see "Changing the Milky Way image") with RA 0h at the left edge.
+- `data/objects.json` (the Planner's object list) is derived from OpenNGC by Mattia Verga (CC-BY-SA 4.0, https://github.com/mattiaverga/OpenNGC), with sizes and magnitudes.
 - `tools/catalog.json` is derived from OpenNGC by Mattia Verga (CC-BY-SA 4.0, https://github.com/mattiaverga/OpenNGC): object types and Messier and Caldwell numbers.

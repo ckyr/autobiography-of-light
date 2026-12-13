@@ -1,0 +1,476 @@
+/* Planner tab: when is an object above YOUR horizon (trees, roofs and all)?
+   Loaded the first time the Planner tab is opened. Needs data/objects.json (tools/build_objects.py) and, to save
+   locations to your Google account, firebase-config.js (see README). Everything is calculated in the browser. */
+(() => {
+'use strict';
+const D = Math.PI / 180, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), STEP = 6e5, VER = typeof V !== 'undefined' ? V : '';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const TYPES = { G: 'Galaxy', GPair: 'Galaxy', GTrpl: 'Galaxy', GGroup: 'Galaxy', PN: 'Planetary nebula', HII: 'Emission nebula', EmN: 'Emission nebula', Neb: 'Nebula', RfN: 'Reflection nebula', DrkN: 'Dark nebula', SNR: 'Supernova remnant', OCl: 'Open cluster', GCl: 'Globular cluster', 'Cl+N': 'Cluster with nebula', '*Ass': 'Asterism or association' };
+const GROUPS = [['Galaxies', ['G', 'GPair', 'GTrpl', 'GGroup']], ['Emission and other nebulae', ['HII', 'EmN', 'Neb']], ['Reflection nebulae', ['RfN']], ['Dark nebulae', ['DrkN']], ['Planetary nebulae', ['PN']], ['Supernova remnants', ['SNR']], ['Open clusters', ['OCl']], ['Globular clusters', ['GCl']], ['Clusters with nebulae, asterisms', ['Cl+N', '*Ass']]];
+const CATS = [['messier', 'Messier'], ['caldwell', 'Caldwell'], ['ngc', 'NGC'], ['ic', 'IC'], ['sh2', 'Sharpless'], ['barnard', 'Barnard']];
+let objs = [], photos = [], sky = null, loaded = false, built = false, sel = null, night = null, rows = [], shown = 300, saveT = 0;
+const S = { locations: [], fovs: [], deleted: {}, active: null, prefs: { cap: 80, minAlt: 0, mode: 'astro' }, prefsAt: 0 };
+
+// ---------- time and sky maths
+const jd = ms => ms / 864e5 + 2440587.5;
+const lstDeg = (ms, lon) => (((280.46061837 + 360.98564736629 * (jd(ms) - 2451545) + lon) % 360) + 360) % 360;
+function sunEq(ms) { const n = jd(ms) - 2451545, L = (280.460 + .9856474 * n) % 360, g = (357.528 + .9856003 * n) * D, lam = (L + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * D, e = (23.439 - 4e-7 * n) * D; return [Math.atan2(Math.cos(e) * Math.sin(lam), Math.cos(lam)) / D, Math.asin(Math.sin(e) * Math.sin(lam)) / D]; }
+function altAz(ra, dec, lst, lat) {
+  const H = (lst - ra) * D, d = dec * D, p = lat * D, cd = Math.cos(d), sa = Math.sin(p) * Math.sin(d) + Math.cos(p) * cd * Math.cos(H);
+  const az = Math.atan2(-cd * Math.sin(H), Math.sin(d) * Math.cos(p) - cd * Math.sin(p) * Math.cos(H)) / D;
+  return [Math.asin(clamp(sa, -1, 1)) / D, (az + 360) % 360];
+}
+const sunAlt = (ms, loc) => { const [ra, dec] = sunEq(ms); return altAz(ra, dec, lstDeg(ms, loc.lon), loc.lat)[0]; };
+const fmtCache = {};
+function tf(tz, kind) { const k = tz + kind; return fmtCache[k] ||= new Intl.DateTimeFormat(kind == 'min' ? 'en-GB' : undefined, kind == 'min' ? { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } : { timeZone: tz, hour: 'numeric', minute: '2-digit' }); }
+const clock = (ms, tz) => tf(tz, 'h').format(ms);
+const minutesOf = (ms, tz) => { const [h, m] = tf(tz, 'min').format(ms).split(':').map(Number); return h * 60 + m; };
+const tzOk = tz => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; } };
+const todayAt = tz => { const n = Date.now(), p = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(n), h = +new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(n); if (h >= 12) return p; const [y, m, d] = p.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10); };
+
+// Catalogue positions are for the year 2000; move them to the date being planned (the shift is up to about 0.4 degrees today).
+function precess(ms) {
+  const T = (jd(ms) - 2451545) / 36525, ze = (2306.2181 * T + .30188 * T * T + .017998 * T ** 3) / 3600 * D, z = (2306.2181 * T + 1.09468 * T * T + .018203 * T ** 3) / 3600 * D, th = (2004.3109 * T - .42665 * T * T - .041833 * T ** 3) / 3600 * D;
+  const ct = Math.cos(th), st = Math.sin(th);
+  for (const o of objs) {
+    const a = o.ra0 * D + ze, A = o.cosd0 * Math.sin(a), B = ct * o.cosd0 * Math.cos(a) - st * o.sind0, C = st * o.cosd0 * Math.cos(a) + ct * o.sind0, ra = ((Math.atan2(A, B) + z) / D + 360) % 360, dec = Math.asin(clamp(C, -1, 1)) / D;
+    o.ra = ra; o.dec = dec; o.cosra = Math.cos(ra * D); o.sinra = Math.sin(ra * D); o.sind = Math.sin(dec * D); o.cosd = Math.cos(dec * D);
+  }
+}
+// The dark part of the night belonging to a date: start, end (ms), or a note if there is none.
+function nightFor(loc, ds, mode) {
+  const thr = { astro: -18, naut: -12, sun: -.833 }[mode] ?? -18, [y, m, d] = ds.split('-').map(Number), noon = Date.UTC(y, m - 1, d, 12) - loc.lon / 15 * 36e5, st = 3e5;
+  let a = null, b = null, prev = sunAlt(noon, loc);
+  for (let t = noon + st; t <= noon + 30 * 36e5; t += st) {
+    const v = sunAlt(t, loc), x = t - st + st * (prev - thr) / (prev - v);
+    if (a === null && prev >= thr && v < thr) a = x; else if (a !== null && prev < thr && v >= thr) { b = x; break; }
+    prev = v;
+  }
+  if (a !== null) return { start: a, end: b ?? a + 12 * 36e5, note: '' };
+  const dark = sunAlt(noon + 12 * 36e5, loc) < thr;
+  return dark ? { start: noon, end: noon + 24 * 36e5, note: 'The Sun stays low enough all day here.' } : { start: null, end: null, note: { astro: 'It does not get fully dark at this place on this date (the Sun stays within 18° of the horizon). Try nautical twilight or sunset to sunrise.', naut: 'It does not get dark enough at this place on this date. Try sunset to sunrise.', sun: 'The Sun does not set here on this date.' }[mode] };
+}
+const hzAt = (loc, az) => { const h = loc.horizon, a = ((az % 360) + 360) % 360, i = Math.floor(a), f = a - i; return h[i] + (h[(i + 1) % 360] - h[i]) * f; };
+
+// ---------- storage
+const KEY = 'planner.v1', uid = () => Math.random().toString(36).slice(2, 10);
+function load() { try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { } S.locations ||= []; S.fovs ||= []; S.deleted ||= {}; S.prefs = { cap: 80, minAlt: 0, mode: 'astro', ...S.prefs }; }
+function save(touch) { if (touch) { touch.updated = Date.now(); } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } clearTimeout(saveT); saveT = setTimeout(() => Sync.push(), 1500); }
+function merge(a, b) {   // combine two copies of the data (this device and the cloud): newest edit of each item wins
+  const out = { locations: [], fovs: [], deleted: { ...(a.deleted || {}), ...(b.deleted || {}) }, active: a.active || b.active, prefs: (a.prefsAt || 0) >= (b.prefsAt || 0) ? a.prefs : b.prefs, prefsAt: Math.max(a.prefsAt || 0, b.prefsAt || 0) };
+  for (const k of ['locations', 'fovs']) {
+    const m = new Map();
+    for (const it of [...(a[k] || []), ...(b[k] || [])]) { const o = m.get(it.id); if (!o || (it.updated || 0) > (o.updated || 0)) m.set(it.id, it); }
+    out[k] = [...m.values()].filter(it => !((out.deleted[it.id] || 0) >= (it.updated || 0)));
+  }
+  if (!out.locations.some(l => l.id == out.active)) out.active = out.locations[0]?.id || null;
+  return out;
+}
+
+// ---------- sign-in and cloud copy (Firebase, same idea as your stringing app). Without firebase-config.js it stays on this device.
+const Sync = {
+  state: 'off', user: null, api: null,
+  async init() {
+    const cfg = window.PLANNER_FIREBASE; if (!cfg || !cfg.apiKey) return;
+    this.state = 'loading'; paintAuth();
+    try {
+      const v = '10.12.2', base = `https://www.gstatic.com/firebasejs/${v}/`;
+      const [app, auth, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+      const a = app.getApps().find(x => x.name == 'planner') || app.initializeApp(cfg, 'planner');
+      this.api = { auth: auth.getAuth(a), db: fs.getFirestore(a), ...auth, ...fs };
+      this.api.onAuthStateChanged(this.api.auth, async u => { this.user = u; this.state = u ? 'in' : 'out'; paintAuth(); if (u) await this.pull(); });
+    } catch (e) { console.warn('Planner sign-in unavailable', e); this.state = 'off'; paintAuth(); }
+  },
+  async signIn() { try { await this.api.signInWithPopup(this.api.auth, new this.api.GoogleAuthProvider()); } catch (e) { note('Sign-in did not finish: ' + (e.code || e.message)); } },
+  async signOut() { await this.api.signOut(this.api.auth); },
+  ref() { return this.api.doc(this.api.db, 'plannerUsers', this.user.uid); },
+  async pull() {
+    try {
+      const snap = await this.api.getDoc(this.ref()), remote = snap.exists() ? JSON.parse(snap.data().data) : {};
+      Object.assign(S, merge(S, remote)); save(); await this.push(true); refreshAll();
+    } catch (e) { note('Could not read your saved locations: ' + (e.code || e.message)); }
+  },
+  async push(now) {
+    if (this.state != 'in') return;
+    try { await this.api.setDoc(this.ref(), { data: JSON.stringify(S), updated: Date.now() }); paintAuth(true); } catch (e) { note('Could not save to your account: ' + (e.code || e.message)); }
+  }
+};
+
+// ---------- page
+const CSS = `
+#planner{--pl-card:#0a0f1d}#planner *{box-sizing:border-box}
+#planner h2,#planner h3{margin:0;font-weight:400}#planner h3{font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin:.9rem 0 .35rem}
+#planner input,#planner select,#planner button.b{background:var(--pl-card);border:1px solid var(--line);border-radius:3px;padding:.3rem .5rem;color:var(--ink);font:inherit;color-scheme:dark}
+#planner input[type=checkbox]{padding:0;accent-color:#9db4ff}#planner input[type=range]{padding:0;accent-color:#9db4ff;width:100%}
+#planner button.b{cursor:pointer}#planner button.b:hover{border-color:#6c7fb3}
+#planner .top{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:flex-end;max-width:1700px;margin:0 auto 1rem}
+#planner .top label,#planner .f label{display:grid;gap:.15rem;color:var(--dim);font-size:.8rem}
+#planner .grid{display:grid;grid-template-columns:15.5rem minmax(17rem,27rem) 1fr;gap:1.2rem;max-width:1700px;margin:0 auto;align-items:start}
+#planner .f{display:grid;gap:.4rem;font-size:.88rem}#planner .f .row{display:flex;gap:.5rem;align-items:center;color:var(--dim)}#planner .f .row input[type=number]{width:4.6rem}
+#planner .f .chk{display:flex;gap:.4rem;align-items:center;color:var(--ink);font-size:.85rem}
+#planner .list{border-top:1px solid var(--line)}
+#planner .r{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:.5rem .3rem;color:var(--ink);font:inherit;cursor:pointer}
+#planner .r:hover,#planner .r[aria-current=true]{background:#0e1527}
+#planner .r b{font:1rem var(--serif);font-weight:400}#planner .r em{float:right;font-style:normal;color:var(--ink)}
+#planner .r small{display:block;color:var(--dim);font-size:.76rem;line-height:1.35}
+#planner .ok{color:#8fd19e}#planner .warn{color:#ff8a7a}#planner .dim{color:var(--dim)}
+#planner .card{background:var(--pl-card);border:1px solid var(--line);border-radius:4px;padding:.8rem}
+#planner canvas{display:block;width:100%}
+#planner .facts{display:grid;grid-template-columns:auto 1fr;gap:.15rem .9rem;font-size:.88rem;margin:.6rem 0}#planner .facts dt{color:var(--dim)}#planner .facts dd{margin:0}
+#planner .key{display:flex;gap:1rem;flex-wrap:wrap;font-size:.78rem;color:var(--dim);margin:.4rem 0}#planner .key i{display:inline-block;width:.9rem;height:.28rem;margin-right:.3rem;vertical-align:middle;border-radius:2px}
+#planner .msg{color:var(--dim);font-size:.85rem;margin:.4rem 0}
+#planner .welcome{max-width:40rem;margin:3rem auto;text-align:center;color:var(--dim)}
+#planner .auth{margin-left:auto;font-size:.8rem;color:var(--dim);display:flex;gap:.6rem;align-items:center}
+#planner .auth button{background:none;border:0;color:var(--dim);text-decoration:underline;cursor:pointer;padding:0;font:inherit}
+#pl-modal{position:fixed;inset:0;z-index:9;background:#02040acc;display:none;overflow:auto;padding:4.5rem 1rem 2rem}
+#pl-modal.open{display:block}#pl-modal .box{max-width:52rem;margin:0 auto;background:#0a0f1d;border:1px solid #2a3557;border-radius:6px;padding:1rem 1.2rem;color:var(--ink)}
+#pl-modal .g2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}#pl-modal label{display:grid;gap:.15rem;color:var(--dim);font-size:.8rem}
+#pl-modal input,#pl-modal button.b,#pl-modal select{background:#04060c;border:1px solid var(--line);border-radius:3px;padding:.3rem .5rem;color:var(--ink);font:inherit;color-scheme:dark}
+#pl-modal button.b{cursor:pointer}#pl-modal button.b:hover{border-color:#6c7fb3}#pl-modal .bt{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+#pl-modal canvas{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid var(--line);background:#070b16}
+#pl-modal h2{font:italic 1.3rem var(--serif);margin:0 0 .6rem}#pl-modal .msg{color:var(--dim);font-size:.82rem;margin:.3rem 0}
+#pl-toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:12;background:#0a0f1df5;border:1px solid #2a3557;border-radius:4px;padding:.4rem .8rem;color:var(--ink);font-size:.85rem;display:none;max-width:90vw}
+@media(max-width:1100px){#planner .grid{grid-template-columns:1fr}}
+@media(max-width:760px){#planner{padding-top:7.2rem!important}}`;
+function note(t) { const e = $('#pl-toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => e.style.display = 'none', 5000); }
+
+function build() {
+  if (built) return; built = true;
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'pl-toast'; document.body.appendChild(el);
+  const md = document.createElement('div'); md.id = 'pl-modal'; document.body.appendChild(md);
+  $('#planner').innerHTML = `
+<div class="top">
+ <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button></span></label>
+ <label>Night of<input type="date" id="pl-date"></label>
+ <label>Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
+ <label>Only between<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> and <input type="time" id="pl-to"></span></label>
+ <div class="auth" id="pl-auth"></div>
+</div>
+<div id="pl-main"></div>`;
+  $('#pl-main').innerHTML = `
+<div class="msg" id="pl-night"></div>
+<div class="grid">
+<div class="f" id="pl-filters">
+ <input type="search" id="pl-q" placeholder="Find an object: M31, NGC 7000, Pacman..." autocomplete="off" spellcheck="false">
+ <details id="pl-fd" open><summary style="cursor:pointer;color:var(--dim);margin:.2rem 0">Filters</summary>
+ <h3>Catalogue</h3>${CATS.map(([k, n]) => `<label class="chk"><input type="checkbox" class="pl-cat" value="${k}"> ${n}</label>`).join('')}
+ <h3>Type</h3>${GROUPS.map(([n, c], i) => `<label class="chk"><input type="checkbox" class="pl-type" value="${i}"> ${n}</label>`).join('')}
+ <h3>Brightness and size</h3>
+ <div class="row">Magnitude up to <input type="number" id="pl-mag" step="0.5" placeholder="any"></div>
+ <div class="row">Size (arcmin) <input type="number" id="pl-smin" step="any" placeholder="min"> to <input type="number" id="pl-smax" step="any" placeholder="max"></div>
+ <h3>Frame</h3>
+ <div class="row"><select id="pl-fov"></select><button class="b" id="pl-fovedit">Edit</button></div>
+ <select id="pl-fit"><option value="">Any size for the frame</option><option value="fit">Fits (10% to 90% of the frame)</option><option value="mosaic">Too big: needs a mosaic</option><option value="small">Too small (under 10%)</option></select>
+ <h3>Observing</h3>
+ <select id="pl-shot"><option value="">Photographed or not</option><option value="no">Not yet photographed</option><option value="yes">Already photographed</option></select>
+ <div class="row">At least <input type="number" id="pl-hours" step="0.5" min="0" placeholder="0"> usable hours</div>
+ <div class="row">Altitude limit <input type="number" id="pl-cap" min="30" max="90"> °</div>
+ <div class="row">Minimum altitude <input type="number" id="pl-minalt" min="0" max="60"> °</div>
+ <label class="chk"><input type="checkbox" id="pl-skip"> Leave out objects that pass above the limit</label>
+ <h3>Sort by</h3>
+ <select id="pl-sort"><option value="hours">Most usable hours</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
+ <button class="b" id="pl-reset" style="margin-top:.6rem">Reset filters</button>
+ </details>
+</div>
+<div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
+<div id="pl-detail"></div>
+</div>`;
+  $('#pl-fd').open = innerWidth > 1100;
+  const prefs = S.prefs; $('#pl-cap').value = prefs.cap; $('#pl-minalt').value = prefs.minAlt; $('#pl-mode').value = prefs.mode;
+  $('#pl-edit').onclick = () => editLoc(S.locations.find(l => l.id == S.active)); $('#pl-new').onclick = () => editLoc(null);
+  $('#pl-loc').onchange = e => { S.active = e.target.value; save(); recompute(); };
+  $('#pl-fovedit').onclick = editFov;
+  for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
+  for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
+  $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
+  $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
+  $('#pl-reset').onclick = () => { $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = ''; $('#pl-skip').checked = false; $('#pl-sort').value = 'hours'; $$('.pl-cat,.pl-type').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-date').value = '';
+  $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
+  addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
+}
+function paintAuth(saved) {
+  const a = $('#pl-auth'); if (!a) return;
+  a.innerHTML = Sync.state == 'in' ? `<span>${esc(Sync.user.displayName || Sync.user.email)}${saved ? ' · saved' : ''}</span><button data-a="out">Sign out</button>`
+    : Sync.state == 'out' ? `<span>Saved on this device only</span><button data-a="in">Sign in with Google to keep it in your account</button>`
+    : Sync.state == 'loading' ? '<span>Connecting...</span>' : '<span>Saved on this device only</span>';
+}
+
+// ---------- objects
+function prep() {
+  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  for (const o of objs) {
+    const [id, common, type, ra, dec, mag, maj, mnr, pa, m, c, con, x] = o.raw;
+    Object.assign(o, { id, common, type, ra, dec, ra0: ra, dec0: dec, sind0: Math.sin(dec * D), cosd0: Math.cos(dec * D), mag, maj, min: mnr, pa, m, c, con, cosra: Math.cos(ra * D), sinra: Math.sin(ra * D), sind: Math.sin(dec * D), cosd: Math.cos(dec * D) });
+    const keys = new Set([norm(id), ...(x || '').split(';').filter(Boolean).map(norm)]);
+    if (m) keys.add('M' + m); if (c) keys.add('C' + c);
+    o.keys = keys;
+    o.name = (m ? `M ${m} · ` : '') + id + (c ? ` · C ${c}` : '') + (common ? ` · ${common}` : '');
+    o.cats = { messier: !!m, caldwell: !!c, ngc: /^NGC/.test(id), ic: /^IC/.test(id), sh2: [...keys].some(k => /^SH2\d/.test(k)), barnard: /^B \d/.test(id) || [...keys].some(k => /^B\d+[A-Z]?$/.test(k)) };
+    o.search = (o.name + ' ' + [...keys].join(' ') + ' ' + con + ' ' + (TYPES[type] || '')).toLowerCase();
+    o.typeGroup = GROUPS.findIndex(g => g[1].includes(type));
+  }
+  matchPhotos();
+}
+function matchPhotos() {
+  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  for (const o of objs) o.shots = [];
+  for (const p of photos) {
+    if ((p.category || 'deepsky') != 'deepsky') continue;
+    const ks = new Set([norm(p.designation), p.messier ? 'M' + p.messier : '', p.caldwell ? 'C' + p.caldwell : '']); ks.delete('');
+    const rad = (p.width_deg || 0) / 2 * 0.9;
+    for (const o of objs) {
+      let hit = [...ks].some(k => o.keys.has(k));
+      if (!hit && p.ra != null && rad) { const d = Math.acos(clamp(Math.sin(p.dec * D) * o.sind + Math.cos(p.dec * D) * o.cosd * Math.cos((p.ra - o.ra) * D), -1, 1)) / D; hit = d <= rad; }
+      if (hit) o.shots.push(p);
+    }
+  }
+}
+
+// ---------- visibility of every object through the chosen night
+const loc = () => S.locations.find(l => l.id == S.active);
+function recompute() {
+  const L = loc(); const main = $('#pl-main');
+  if (!L) { rows = []; night = null; $('#pl-night').textContent = ''; $('#pl-list').innerHTML = `<div class="welcome"><h2 style="font:italic 1.5rem var(--serif);color:var(--ink)">Add your first location</h2><p>Give it a name, its latitude and longitude, and draw the horizon you actually have: trees, roofs and all. Nothing is saved anywhere until you add it.</p><button class="b" id="pl-first">Add a location</button></div>`; $('#pl-first').onclick = () => editLoc(null); $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
+  const ds = $('#pl-date').value || ($('#pl-date').value = todayAt(L.tz));
+  night = nightFor(L, ds, $('#pl-mode').value);
+  $('#pl-night').textContent = night.start === null ? night.note : `Dark from ${clock(night.start, L.tz)} to ${clock(night.end, L.tz)} (${((night.end - night.start) / 36e5).toFixed(1)} hours)${night.note ? '. ' + night.note : ''}`;
+  if (night.start === null) { rows = []; $('#pl-list').innerHTML = ''; $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
+  precess((night.start + night.end) / 2);
+  const n = Math.floor((night.end - night.start) / STEP) + 1, cl = new Float64Array(n), sl = new Float64Array(n), win = new Uint8Array(n);
+  const fromV = $('#pl-from').value, toV = $('#pl-to').value, w0 = fromV ? +fromV.slice(0, 2) * 60 + +fromV.slice(3, 5) : null, w1 = toV ? +toV.slice(0, 2) * 60 + +toV.slice(3, 5) : null;
+  for (let i = 0; i < n; i++) {
+    const t = night.start + i * STEP, ls = lstDeg(t, L.lon) * D; cl[i] = Math.cos(ls); sl[i] = Math.sin(ls);
+    if (w0 === null || w1 === null) win[i] = 1; else { const m = minutesOf(t, L.tz); win[i] = w0 <= w1 ? (m >= w0 && m <= w1) : (m >= w0 || m <= w1); }
+  }
+  const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt;
+  for (const o of objs) {
+    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1;
+    for (let i = 0; i < n; i++) {
+      const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
+      if (alt > max) max = alt;
+      if (!win[i] || alt <= 0 || alt < minA) continue;
+      const sh = sl[i] * o.cosra - cl[i] * o.sinra;   // sin(lst - ra)
+      const az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
+      if (alt < hzAt(L, az)) continue;
+      vis++; if (first < 0) first = i; last = i;
+      if (alt >= cap) hi++; else use++;
+    }
+    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last };
+  }
+  refilter();
+}
+const fovSel = () => S.fovs.find(f => f.id == $('#pl-fov').value);
+function refilter() {
+  const L = loc(); if (!L || !night || night.start === null) return;
+  const q = $('#pl-q').value.trim().toLowerCase().replace(/\s+/g, ' '), qn = q.replace(/[^a-z0-9]/g, ''), cats = $$('.pl-cat:checked').map(c => c.value), types = $$('.pl-type:checked').map(c => +c.value);
+  const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked;
+  const short = fov ? Math.min(fov.w, fov.h) * 60 : 0;   // arcmin
+  rows = objs.filter(o => {
+    if (q && !(o.search.includes(q) || (qn && [...o.keys].some(k => k.toLowerCase() == qn || (qn.length > 2 && k.toLowerCase().startsWith(qn)))))) return false;
+    if (cats.length && !cats.some(c => o.cats[c])) return false;
+    if (types.length && !types.includes(o.typeGroup)) return false;
+    if (!isNaN(mag) && (o.mag == null || o.mag > mag)) return false;
+    if (!isNaN(smin) && (o.maj == null || o.maj < smin)) return false;
+    if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
+    if (fit && fov && short) { const r = o.maj / short; if (o.maj == null) return false; if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9)) return false; if (fit == 'small' && !(r < .1)) return false; }
+    if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
+    if (o.st.use < hrs) return false;
+    if (skip && o.st.hi > 0) return false;
+    return true;
+  });
+  const by = { hours: (a, b) => b.st.use - a.st.use || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
+  rows.sort(by);
+  if (!q) rows = rows.filter(o => o.st.max > 0);
+  paintList();
+}
+function paintList() {
+  const L = loc();
+  $('#pl-count').textContent = rows.length ? `${rows.length.toLocaleString()} object${rows.length == 1 ? '' : 's'} (${objs.length.toLocaleString()} in the catalogue). Usable hours are time clear of your obstructions and below the ${S.prefs.cap}° limit.` : 'No object matches. Loosen a filter, or check the dates and the window above.';
+  const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
+  $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
+    const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${s.use.toFixed(1)} h</em><b>${esc(o.name)}</b>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
+<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}</small></button>`;
+  }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
+  $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
+  const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
+  if (!sel || !rows.includes(sel)) { if (rows[0] && !sel) pick(rows[0], true); else drawDetail(); } else drawDetail();
+}
+function pick(o, quiet) { sel = o; $$('.r[data-i]').forEach(b => b.setAttribute('aria-current', rows[+b.dataset.i] == o)); tIdx = null; drawDetail(); if (!quiet && innerWidth < 1100) $('#pl-detail').scrollIntoView({ behavior: 'smooth' }); }
+
+// ---------- one object: sky dome, altitude chart, facts
+let tIdx = null, track = null;
+function trackOf(o, L) {
+  const n = Math.floor((night.end - night.start) / STEP) + 1, cap = S.prefs.cap, minA = S.prefs.minAlt, out = { n, alt: [], az: [], st: [] };
+  for (let i = 0; i < n; i++) {
+    const t = night.start + i * STEP, [alt, az] = altAz(o.ra, o.dec, lstDeg(t, L.lon), L.lat), h = hzAt(L, az);
+    out.alt.push(alt); out.az.push(az); out.st.push(alt <= 0 ? 0 : alt < Math.max(h, minA) ? 1 : alt >= cap ? 3 : 2);   // 0 below the horizon, 1 behind an obstruction, 2 usable, 3 above the limit
+  }
+  return out;
+}
+const ticks = L => { const r = []; for (let i = 0; i < track.n; i++) { const t = night.start + i * STEP, h = Math.floor(minutesOf(t, L.tz) / 60), h0 = i ? Math.floor(minutesOf(t - STEP, L.tz) / 60) : -1; if (h != h0 && i) { const j = minutesOf(t, L.tz) % 60 < 5 ? i : i - 1; r.push([j, (h % 12 || 12) + (h < 12 ? 'AM' : 'PM'), h]); } } return r; };
+const COL = { 1: '#7b8296', 2: '#ffd34d', 3: '#ff5a4a' };
+function drawDetail() {
+  const L = loc(), d = $('#pl-detail'); if (!L || !night || night.start === null) { d.innerHTML = ''; return; }
+  if (!sel) { d.innerHTML = '<p class="msg">Select an object to see its path across your sky.</p>'; return; }
+  const o = sel, s = o.st; track = trackOf(o, L); const tr = track; if (tIdx == null || tIdx >= tr.n) tIdx = Math.floor(tr.n / 2);
+  if (!$('#pl-dome')) {
+    d.innerHTML = `<div class="card"><h2 id="pl-title" style="font:italic 1.5rem var(--serif)"></h2><div class="sub dim" id="pl-sub"></div>
+<canvas id="pl-dome"></canvas>
+<div class="key"><span><i style="background:#ffd34d"></i>clear of obstructions</span><span><i style="background:#ff5a4a"></i>above the altitude limit</span><span><i style="background:#7b8296"></i>behind an obstruction</span><span><i style="background:#2a3557;border:1px dashed #6c7fb3"></i>your obstructions</span></div>
+<label class="dim" style="font-size:.8rem">Time: <b id="pl-tt" style="color:var(--ink)"></b></label><input type="range" id="pl-t" min="0" step="1">
+<canvas id="pl-alt" style="margin-top:.6rem"></canvas>
+<dl class="facts" id="pl-facts"></dl></div>`;
+    $('#pl-t').oninput = e => { tIdx = +e.target.value; paintCanvases(); };
+  }
+  $('#pl-title').textContent = o.name; $('#pl-sub').textContent = `${TYPES[o.type] || o.type} in ${o.con}`;
+  const sl = $('#pl-t'); sl.max = tr.n - 1; sl.value = tIdx;
+  const runs = (pred) => { const r = []; let a = -1; for (let i = 0; i <= tr.n; i++) { const ok = i < tr.n && pred(tr.st[i]); if (ok && a < 0) a = i; if (!ok && a >= 0) { r.push(`${clock(night.start + a * STEP, L.tz)} to ${clock(night.start + (i - 1) * STEP, L.tz)}`); a = -1; } } return r.join(', ') || 'none'; };
+  const fov = fovSel(), shots = o.shots;
+  $('#pl-facts').innerHTML = [
+    ['Usable', `${s.use.toFixed(1)} h (${runs(v => v == 2)})`], s.hi > 0 ? ['Above the limit', `<span class="warn">${s.hi.toFixed(1)} h above ${S.prefs.cap}° (${runs(v => v == 3)})</span>`] : null,
+    ['Behind obstructions', runs(v => v == 1)], ['Highest point', `${Math.round(Math.max(...tr.alt))}° at ${clock(night.start + tr.alt.indexOf(Math.max(...tr.alt)) * STEP, L.tz)}`],
+    o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
+    fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic)' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
+    ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
+    ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet']
+  ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  paintCanvases();
+}
+function setup(c, h) { const w = c.clientWidth || 400, r = devicePixelRatio || 1; c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.height = h + 'px'; const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); return [x, w, h]; }
+function paintCanvases() {
+  const L = loc(), o = sel; if (!L || !o || !track || !$('#pl-dome')) return; const tr = track, t = night.start + tIdx * STEP; $('#pl-tt').textContent = clock(t, L.tz) + ` (${Math.round(tr.alt[tIdx])}° up, ${tr.st[tIdx] == 1 ? 'behind an obstruction' : tr.st[tIdx] == 0 ? 'below the horizon' : tr.st[tIdx] == 3 ? 'above the limit' : 'clear'})`;
+  // sky dome: zenith in the middle, north up, east on the left (as you see it looking up)
+  const size = Math.min($('#pl-dome').parentElement.clientWidth - 24, 560), cv = $('#pl-dome'); cv.style.maxWidth = size + 'px'; const [x, w, h] = setup(cv, size), cx = w / 2, cy = h / 2, R = Math.min(cx, cy) - 18, cap = S.prefs.cap;
+  const P = (alt, az) => { const r = R * (90 - alt) / 90; return [cx - r * Math.sin(az * D), cy - r * Math.cos(az * D)]; };
+  x.clearRect(0, 0, w, h); x.fillStyle = '#070b16'; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
+  const lst = lstDeg(t, L.lon);
+  x.lineWidth = 1; x.strokeStyle = '#18233f'; for (const a of [30, 60]) { x.beginPath(); x.arc(cx, cy, R * (90 - a) / 90, 0, 7); x.stroke(); }
+  x.beginPath(); x.moveTo(cx - R, cy); x.lineTo(cx + R, cy); x.moveTo(cx, cy - R); x.lineTo(cx, cy + R); x.stroke();
+  // RA / Dec grid
+  const line = (pts, col) => { x.strokeStyle = col; x.beginPath(); let pen = false; for (const [ra, dec] of pts) { const [al, az] = altAz(ra, dec, lst, L.lat); if (al <= 0) { pen = false; continue; } const [px, py] = P(al, az); pen ? x.lineTo(px, py) : x.moveTo(px, py); pen = true; } x.stroke(); };
+  for (let dec = -60; dec <= 60; dec += 30) { const pts = []; for (let ra = 0; ra <= 360; ra += 3) pts.push([ra, dec]); line(pts, '#1d3158'); }
+  for (let hr = 0; hr < 24; hr += 2) { const pts = []; for (let dec = -85; dec <= 85; dec += 5) pts.push([hr * 15, dec]); line(pts, '#1d3158'); const [al, az] = altAz(hr * 15, Math.sign(L.lat || 1) * 30, lst, L.lat); if (al > 12) { const [px, py] = P(al, az); x.fillStyle = '#4a5f8f'; x.font = '10px system-ui'; x.fillText(hr + 'h', px + 2, py - 2); } }
+  if (sky) { x.strokeStyle = '#2a3f6b'; for (const ln of sky.lines) line(ln, '#33518f'); x.fillStyle = '#c9d3ee'; for (const s of sky.stars) { if (s[2] > 3.2) break; const [al, az] = altAz(s[0], s[1], lst, L.lat); if (al > 0) { const [px, py] = P(al, az); x.beginPath(); x.arc(px, py, Math.max(.8, 2.4 - s[2] * .5), 0, 7); x.fill(); } } }
+  // celestial pole
+  const pa = Math.abs(L.lat), [px0, py0] = P(pa, L.lat >= 0 ? 0 : 180); x.strokeStyle = '#7f95c9'; x.beginPath(); x.arc(px0, py0, 4, 0, 7); x.stroke(); x.fillStyle = '#9db4ff'; x.font = '10px system-ui'; x.fillText(L.lat >= 0 ? 'N pole' : 'S pole', px0 + 6, py0 + 3);
+  // altitude limit ring
+  x.setLineDash([4, 4]); x.strokeStyle = '#ff5a4a66'; x.beginPath(); x.arc(cx, cy, R * (90 - cap) / 90, 0, 7); x.stroke(); x.setLineDash([]);
+  // obstructions: everything between the real horizon and the drawn skyline
+  x.beginPath(); x.arc(cx, cy, R, 0, 7); for (let a = 359; a >= 0; a--) { const [px, py] = P(hzAt(L, a), a); a == 359 ? x.moveTo(px, py) : x.lineTo(px, py); } x.closePath(); x.fillStyle = 'rgba(130,140,165,.38)'; x.fill('evenodd');
+  x.strokeStyle = '#9aa6c4'; x.lineWidth = 1.2; x.beginPath(); for (let a = 0; a <= 360; a++) { const [px, py] = P(hzAt(L, a), a); a ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  x.strokeStyle = '#3a4a78'; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke();
+  x.fillStyle = '#8a95b0'; x.font = '12px system-ui'; x.textAlign = 'center'; x.fillText('N', cx, cy - R - 5); x.fillText('S', cx, cy + R + 14); x.fillText('E', cx - R - 10, cy + 4); x.fillText('W', cx + R + 10, cy + 4); x.textAlign = 'left';
+  // the path
+  x.lineWidth = 3.2; x.lineCap = 'round';
+  for (let i = 1; i < tr.n; i++) { const s0 = tr.st[i - 1], s1 = tr.st[i]; if (!s0 || !s1) continue; const [ax, ay] = P(tr.alt[i - 1], tr.az[i - 1]), [bx, by] = P(tr.alt[i], tr.az[i]); x.strokeStyle = COL[Math.max(s0, s1) == 3 ? 3 : Math.min(s0, s1) == 1 ? 1 : 2]; x.setLineDash(Math.min(s0, s1) == 1 ? [3, 4] : []); x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
+  x.setLineDash([]); x.font = '10px system-ui'; x.fillStyle = '#e9e5d8';
+  for (const [i, lab] of ticks(L)) { if (tr.alt[i] <= 0) continue; const [px, py] = P(tr.alt[i], tr.az[i]); x.beginPath(); x.arc(px, py, 2.4, 0, 7); x.fill(); x.fillText(lab, px + 5, py - 4); }
+  if (tr.alt[tIdx] > 0) { const [px, py] = P(tr.alt[tIdx], tr.az[tIdx]); x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.beginPath(); x.arc(px, py, 7, 0, 7); x.stroke(); }
+  // altitude through the night
+  const [y, w2, h2] = setup($('#pl-alt'), 190), ml = 30, mb = 22, pw = w2 - ml - 8, ph = h2 - mb - 8, X = i => ml + pw * i / (tr.n - 1), Y = a => 8 + ph * (1 - a / 90);
+  y.clearRect(0, 0, w2, h2); y.font = '10px system-ui'; y.fillStyle = '#8a95b0'; y.strokeStyle = '#18233f'; y.lineWidth = 1;
+  for (const a of [0, 30, 60, 90]) { y.beginPath(); y.moveTo(ml, Y(a)); y.lineTo(ml + pw, Y(a)); y.stroke(); y.fillText(a + '°', 2, Y(a) + 3); }
+  y.setLineDash([4, 4]); y.strokeStyle = '#ff5a4a99'; y.beginPath(); y.moveTo(ml, Y(cap)); y.lineTo(ml + pw, Y(cap)); y.stroke(); y.setLineDash([]);
+  y.beginPath(); y.moveTo(X(0), Y(0)); for (let i = 0; i < tr.n; i++) y.lineTo(X(i), Y(Math.max(hzAt(L, tr.az[i]), S.prefs.minAlt))); y.lineTo(X(tr.n - 1), Y(0)); y.closePath(); y.fillStyle = 'rgba(130,140,165,.38)'; y.fill();   // what stands in the way, in the object's direction
+  y.lineWidth = 3; y.lineCap = 'round';
+  for (let i = 1; i < tr.n; i++) { const s0 = tr.st[i - 1], s1 = tr.st[i]; if (tr.alt[i] <= 0 && tr.alt[i - 1] <= 0) continue; y.strokeStyle = s0 == 3 || s1 == 3 ? COL[3] : s0 == 1 || s1 == 1 ? COL[1] : COL[2]; y.beginPath(); y.moveTo(X(i - 1), Y(Math.max(0, tr.alt[i - 1]))); y.lineTo(X(i), Y(Math.max(0, tr.alt[i]))); y.stroke(); }
+  y.fillStyle = '#8a95b0'; y.textAlign = 'center'; const tk = ticks(L); for (const [i, lab, hh] of tk) if (tk.length < 9 || hh % 2 == 0) { y.fillText(lab, X(i), h2 - 6); y.strokeStyle = '#121a2e'; y.beginPath(); y.moveTo(X(i), 8); y.lineTo(X(i), 8 + ph); y.stroke(); }
+  y.textAlign = 'left'; y.strokeStyle = '#fff'; y.lineWidth = 1; y.beginPath(); y.moveTo(X(tIdx), 6); y.lineTo(X(tIdx), 8 + ph); y.stroke();
+}
+
+// ---------- locations and the horizon editor
+function editLoc(L0) {
+  const isNew = !L0, L = L0 ? JSON.parse(JSON.stringify(L0)) : { id: uid(), name: '', lat: '', lon: '', tz: Intl.DateTimeFormat().resolvedOptions().timeZone, horizon: new Array(360).fill(0) };
+  const m = $('#pl-modal'); let mode = 'draw';
+  m.innerHTML = `<div class="box"><h2>${isNew ? 'New location' : 'Edit location'}</h2>
+<div class="g2"><label>Name<input id="le-name" placeholder="Back yard"></label><label>Time zone<input id="le-tz" list="le-tzs"></label>
+<label>Latitude (north is positive)<input id="le-lat" type="number" step="any"></label><label>Longitude (east is positive, west negative)<input id="le-lon" type="number" step="any"></label></div>
+<datalist id="le-tzs">${(Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []).map(z => `<option value="${z}">`).join('')}</datalist>
+<div class="bt"><button class="b" id="le-geo">Use my location</button></div>
+<h3 style="margin:.8rem 0 .3rem;font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)">Your horizon</h3>
+<p class="msg">Compass direction across, height of the skyline up. Drag on the picture to draw the top of your trees and buildings; north is at both ends, east at one quarter, south in the middle. Eraser puts the horizon back to flat.</p>
+<canvas id="le-cv"></canvas><div class="msg" id="le-read">&nbsp;</div>
+<div class="bt"><button class="b" id="le-draw">Draw</button><button class="b" id="le-erase">Erase</button><button class="b" id="le-smooth">Smooth</button><button class="b" id="le-flat">Flat horizon</button><button class="b" id="le-up">Raise all 1°</button><button class="b" id="le-down">Lower all 1°</button><button class="b" id="le-import">Import...</button><button class="b" id="le-export">Export</button><input type="file" id="le-file" accept=".json,.csv,.txt" hidden></div>
+<p class="msg">Import takes a saved horizon (.json) or a text file with one "azimuth, altitude" pair per line (azimuth 0 to 360 from north).</p>
+<div class="bt" style="justify-content:space-between"><span><button class="b" id="le-save">Save</button> <button class="b" id="le-cancel">Cancel</button></span>${isNew ? '' : '<button class="b" id="le-del">Delete this location</button>'}</div></div>`;
+  m.classList.add('open'); $('#le-name').value = L.name; $('#le-lat').value = L.lat; $('#le-lon').value = L.lon; $('#le-tz').value = L.tz;
+  const cv = $('#le-cv'); let ymax = 60;
+  const paint = () => {
+    const [x, w, h] = setup(cv, 220); ymax = Math.max(...L.horizon) > 55 ? 90 : 60; x.clearRect(0, 0, w, h);
+    const X = a => a / 360 * w, Y = v => h - 14 - (h - 20) * v / ymax; x.font = '10px system-ui'; x.fillStyle = '#8a95b0'; x.strokeStyle = '#18233f';
+    for (let v = 0; v <= ymax; v += 10) { x.beginPath(); x.moveTo(0, Y(v)); x.lineTo(w, Y(v)); x.stroke(); x.fillText(v + '°', 2, Y(v) - 2); }
+    [['N', 0], ['E', 90], ['S', 180], ['W', 270], ['N', 360]].forEach(([n, a]) => { x.beginPath(); x.moveTo(X(a), 0); x.lineTo(X(a), h - 14); x.stroke(); x.textAlign = a == 0 ? 'left' : a == 360 ? 'right' : 'center'; x.fillText(n, X(a) + (a == 0 ? 3 : a == 360 ? -3 : 0), h - 3); }); x.textAlign = 'left';
+    x.beginPath(); x.moveTo(0, h - 14); for (let a = 0; a < 360; a++) x.lineTo(X(a + .5), Y(L.horizon[a])); x.lineTo(w, h - 14); x.closePath(); x.fillStyle = 'rgba(130,140,165,.45)'; x.fill();
+    x.strokeStyle = '#c9d3ee'; x.lineWidth = 1.5; x.beginPath(); for (let a = 0; a < 360; a++) { const px = X(a + .5); a ? x.lineTo(px, Y(L.horizon[a])) : x.moveTo(px, Y(L.horizon[a])); } x.stroke(); x.lineWidth = 1;
+  };
+  const val = e => { const r = cv.getBoundingClientRect(); const v = (r.bottom - 14 - e.clientY) / (r.height - 20) * ymax; return clamp(Math.round(v * 2) / 2, 0, 90); };
+  let last = null;
+  const paintAt = e => { const r = cv.getBoundingClientRect(), a = clamp(Math.floor((e.clientX - r.left) / r.width * 360), 0, 359), v = mode == 'erase' ? 0 : val(e); if (last && last[0] != a) { const [la, lv] = last, st = a > la ? 1 : -1; for (let k = la; k != a; k += st) L.horizon[(k + 360) % 360] = lv + (v - lv) * (k - la) / (a - la); } L.horizon[a] = v; last = [a, v]; $('#le-read').textContent = `Direction ${a}°, height ${L.horizon[a]}°`; paint(); };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); last = null; paintAt(e); }; cv.onpointermove = e => { if (e.buttons) paintAt(e); else { const r = cv.getBoundingClientRect(), a = clamp(Math.floor((e.clientX - r.left) / r.width * 360), 0, 359); $('#le-read').textContent = `Direction ${a}°, height ${L.horizon[a]}°`; } }; cv.onpointerup = () => { last = null; };
+  const mk = (id, f) => $(id).onclick = f;
+  mk('#le-draw', () => mode = 'draw'); mk('#le-erase', () => mode = 'erase'); mk('#le-flat', () => { L.horizon.fill(0); paint(); });
+  mk('#le-smooth', () => { const h = L.horizon.slice(); for (let a = 0; a < 360; a++) L.horizon[a] = Math.round(((h[(a + 358) % 360] + h[(a + 359) % 360] + h[a] + h[(a + 1) % 360] + h[(a + 2) % 360]) / 5) * 2) / 2; paint(); });
+  mk('#le-up', () => { L.horizon = L.horizon.map(v => Math.min(90, v + 1)); paint(); }); mk('#le-down', () => { L.horizon = L.horizon.map(v => Math.max(0, v - 1)); paint(); });
+  mk('#le-geo', () => { if (!navigator.geolocation) return note('Your browser cannot share its location.'); navigator.geolocation.getCurrentPosition(p => { $('#le-lat').value = p.coords.latitude.toFixed(4); $('#le-lon').value = p.coords.longitude.toFixed(4); $('#le-tz').value = Intl.DateTimeFormat().resolvedOptions().timeZone; }, () => note('Location was not shared. Type the coordinates.'), { timeout: 15000 }); });
+  mk('#le-export', () => { const b = new Blob([JSON.stringify({ name: $('#le-name').value, horizon: L.horizon }, null, 1)], { type: 'application/json' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'horizon-' + ($('#le-name').value || 'location').replace(/[^A-Za-z0-9 _-]/g, '') + '.json'; a.click(); });
+  mk('#le-import', () => $('#le-file').click());
+  $('#le-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; const t = await f.text(); try { const hz = parseHorizon(t); if (!hz) throw 0; L.horizon = hz; paint(); } catch { note('Could not read that file as a horizon.'); } };
+  mk('#le-cancel', () => m.classList.remove('open'));
+  mk('#le-save', () => {
+    const lat = parseFloat($('#le-lat').value), lon = parseFloat($('#le-lon').value), tz = $('#le-tz').value.trim(), name = $('#le-name').value.trim();
+    if (!name) return note('Give the location a name.'); if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return note('Latitude is -90 to 90 and longitude -180 to 180.'); if (!tzOk(tz)) return note('Unknown time zone. Use a name like America/New_York.');
+    Object.assign(L, { name, lat, lon, tz, horizon: L.horizon.map(v => Math.round(v * 2) / 2) }); L.updated = Date.now();
+    const i = S.locations.findIndex(l => l.id == L.id); i < 0 ? S.locations.push(L) : S.locations[i] = L; delete S.deleted[L.id]; S.active = L.id; save(); m.classList.remove('open'); refreshAll();
+  });
+  if (!isNew) mk('#le-del', () => { if (!confirm(`Delete "${L.name}"? This also removes it from your account.`)) return; S.locations = S.locations.filter(l => l.id != L.id); S.deleted[L.id] = Date.now(); S.active = S.locations[0]?.id || null; save(); m.classList.remove('open'); refreshAll(); });
+  addEventListener('keydown', function esc2(e) { if (e.key == 'Escape' && m.classList.contains('open')) { m.classList.remove('open'); } if (!m.classList.contains('open')) removeEventListener('keydown', esc2); });
+  paint(); setTimeout(paint, 50);
+}
+function parseHorizon(t) {
+  let pts = [];
+  try { const j = JSON.parse(t); if (Array.isArray(j.horizon) && j.horizon.length == 360) return j.horizon.map(v => clamp(+v || 0, 0, 90)); if (Array.isArray(j.horizon)) pts = j.horizon; else if (Array.isArray(j)) pts = j; } catch { }
+  if (!pts.length) pts = t.split(/\r?\n/).map(l => l.split(/[,;\s]+/).map(Number)).filter(p => p.length >= 2 && p.every(isFinite));
+  pts = pts.map(p => Array.isArray(p) ? p : [p.az, p.alt]).filter(p => isFinite(p[0]) && isFinite(p[1])).map(p => [((p[0] % 360) + 360) % 360, clamp(p[1], 0, 90)]).sort((a, b) => a[0] - b[0]);
+  if (pts.length < 2) return null;
+  const out = []; for (let a = 0; a < 360; a++) { let lo = pts[pts.length - 1], hi = pts[0]; for (let i = 0; i < pts.length; i++) if (pts[i][0] <= a) lo = pts[i]; for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] >= a) hi = pts[i]; const span = ((hi[0] - lo[0]) + 360) % 360 || 360, f = (((a - lo[0]) + 360) % 360) / span; out.push(Math.round((lo[1] + (hi[1] - lo[1]) * f) * 2) / 2); }
+  return out;
+}
+function editFov() {
+  const m = $('#pl-modal'), cur = fovSel();
+  m.innerHTML = `<div class="box"><h2>Fields of view</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. They are saved with your locations.</p>
+<div class="bt"><select id="fv-list" style="min-width:12rem"></select><button class="b" id="fv-del">Delete</button></div>
+<div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label></div>
+<div class="bt"><button class="b" id="fv-save">Save as new / update</button><button class="b" id="fv-close">Close</button></div></div>`;
+  m.classList.add('open'); let id = cur?.id || null;
+  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; };
+  fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
+  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(); if (!name || !(w > 0) || !(h > 0)) return note('Give it a name, and a width and height above zero.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, updated: Date.now() }); delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
+  $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
+  $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
+}
+function fovMenu(sel2) { const v = sel2 ?? $('#pl-fov').value; $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; }
+function refreshAll() {
+  $('#pl-loc').innerHTML = S.locations.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('') || '<option value="">(none yet)</option>'; $('#pl-loc').value = S.active || '';
+  $('#pl-edit').disabled = !loc(); fovMenu(); $('#pl-date').value = ''; sel = sel; recompute(); paintAuth();
+}
+
+async function open() {
+  build();
+  if (!loaded) {
+    loaded = true; load();
+    $('#pl-list').innerHTML = '<p class="msg">Loading the object catalogue...</p>';
+    try {
+      const [o, c] = await Promise.all([fetch('data/objects.json?v=' + VER).then(r => r.json()), fetch('catalog.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => [])]);
+      objs = o.o.map(raw => ({ raw })); photos = c; prep();
+    } catch (e) { $('#pl-list').innerHTML = '<p class="msg">The object catalogue could not be loaded (data/objects.json). Run: python3 tools/build_objects.py</p>'; loaded = false; return; }
+    fetch('data/sky.json?v=' + VER).then(r => r.json()).then(s => { sky = s; paintCanvases(); }).catch(() => { });
+    const sc = document.createElement('script'); sc.src = 'firebase-config.js?v=' + VER; sc.onload = () => Sync.init(); sc.onerror = () => paintAuth(); document.head.appendChild(sc);
+    refreshAll();
+  } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
+}
+window.Planner = { open, _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
+})();

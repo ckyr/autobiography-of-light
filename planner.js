@@ -164,7 +164,8 @@ function build() {
  <label class="ds">Only between<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> and <input type="time" id="pl-to"></span></label>
  <div class="auth" id="pl-auth"></div>
 </div>
-<div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>`;
+<div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>
+<p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;
   $('#pl-main').innerHTML = `
 <div class="msg" id="pl-night"></div>
 <div class="grid">
@@ -266,7 +267,7 @@ function recompute() {
   }
   const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt;
   for (const o of objs) {
-    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1;
+    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1;
     for (let i = 0; i < n; i++) {
       const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
       if (alt > max) max = alt;
@@ -275,9 +276,9 @@ function recompute() {
       const az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
       if (alt < hzAt(L, az)) continue;
       vis++; if (first < 0) first = i; last = i;
-      if (alt >= cap) hi++; else use++;
+      if (alt >= cap) hi++; else { use++; if (uf < 0) uf = i; ul = i; }
     }
-    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last };
+    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul };
   }
   cmpCompute(); paintCmp(); refilter();
 }
@@ -312,7 +313,7 @@ function paintList() {
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
     return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h</em><b>${esc(o.name)}</b>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
-<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${cmpLocs.length ? '<br>' + [[L.name, s.use, L.id], ...cmpLocs.map(C => [C.name, o.cmp[C.id] || 0, C.id])].map(([n, h, id]) => `<span class="${id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(n)} ${h.toFixed(1)} h</span>`).join(' · ') : ''}</small></button>`;
+<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${cmpLocs.length ? '<br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
@@ -355,6 +356,7 @@ function drawDetail() {
     ['Behind obstructions', runs(v => v == 1)], ['Highest point', `${Math.round(Math.max(...tr.alt))}° at ${clock(night.start + tr.alt.indexOf(Math.max(...tr.alt)) * STEP, L.tz)}`],
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic)' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
+    (o.raw[12] || '').trim() ? ['Also known as', esc((o.raw[12] || '').split(';').filter(Boolean).join(', '))] : null,
     ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
     ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet']
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
@@ -550,7 +552,7 @@ const eff = o => cmpLocs.length ? o.best : o.st.use;
 function winMin() { const f = $('#pl-from').value, t = $('#pl-to').value; return [f ? +f.slice(0, 2) * 60 + +f.slice(3, 5) : null, t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null]; }
 function cmpCompute() {
   cmpLocs = (S.prefs.compare || []).map(id => S.locations.find(l => l.id == id)).filter(l => l && l.id != S.active);
-  for (const o of objs) { o.cmp = {}; o.best = o.st ? o.st.use : 0; o.bestId = S.active; }
+  for (const o of objs) { o.cmp = {}; o.span = {}; o.best = o.st ? o.st.use : 0; o.bestId = S.active; }
   if (!cmpLocs.length || !night || night.start === null) return;
   const ds = $('#pl-date').value, mode = $('#pl-mode').value, [w0, w1] = winMin(), cap = S.prefs.cap, minA = S.prefs.minAlt;
   for (const C of cmpLocs) {
@@ -559,14 +561,14 @@ function cmpCompute() {
     for (let i = 0; i < n; i++) { const t = nt.start + i * STEP, ls = lstDeg(t, C.lon) * D; cl[i] = Math.cos(ls); sl[i] = Math.sin(ls); if (w0 === null || w1 === null) win[i] = 1; else { const m = minutesOf(t, C.tz); win[i] = w0 <= w1 ? (m >= w0 && m <= w1) : (m >= w0 || m <= w1); } }
     const sp = Math.sin(C.lat * D), cp = Math.cos(C.lat * D);
     for (const o of objs) {
-      let use = 0;
+      let use = 0, uf = -1, ul = -1;
       for (let i = 0; i < n; i++) {
         if (!win[i]) continue; const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
         if (alt <= 0 || alt < minA || alt >= cap) continue;
         const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
-        if (alt >= hzAt(C, az)) use++;
+        if (alt >= hzAt(C, az)) { use++; if (uf < 0) uf = i; ul = i; }
       }
-      const h = use * STEP / 36e5; o.cmp[C.id] = h; if (h > o.best) { o.best = h; o.bestId = C.id; }
+      const h = use * STEP / 36e5; o.cmp[C.id] = h; if (uf >= 0) o.span[C.id] = [nt.start + uf * STEP, nt.start + ul * STEP]; if (h > o.best) { o.best = h; o.bestId = C.id; }
     }
   }
 }

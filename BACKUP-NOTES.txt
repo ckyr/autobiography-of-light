@@ -1,0 +1,52 @@
+BACKUP OF THE WEBSITE, 2026-12-12
+==================================
+The complete website as it stands with these features: Cosmos tab (GPU Milky Way, hover-to-front, stacked-photo list, flip support),
+Gallery tab (search, count with total integration time, collection buttons All / Deep Sky / Moon / Solar System / Night Sky,
+per-collection menus, cards and details panels, Bortle under Location), links to single photos (p/ID/ with chat-app previews),
+and the import tools with Moon, Sun, planet and night-sky support and plate solving on your own Raspberry Pi (the default and only solver unless you ask for --server nova or --server auto),
+with mirror images detected from the solver's parity and flipped automatically (4100 and 5200 LIGHT index files, README section 9).
+The old star-based orientation check (check_orientation.py, orient.py, --check, --mirror) was removed.
+
+  index.html          the website
+  p/                  one small share page per photo (built by add_photo.py; here for the sample photos)
+  data/               sky data (about 41,000 stars) and the Milky Way image, option A (4096x2048)
+  tools/              add_photo.py, skycalc.py, serve.py and catalog.json (the object catalog)
+  import/             the four JSON templates (_template_deepsky, _moon, _solarsystem, _nightsky) and an example
+  README.md, CNAME (cosmos.ckyr.us), .gitignore
+  your-catalog-2026-12-12.json   a copy of YOUR real catalog.json as of this date (data only, not the photos)
+
+IMPORTANT: this backup contains the SAMPLE catalog.json and the ten sample photos, NOT your real photographs.
+Your real photos and catalog live in your own project folder and in your GitHub repository.
+your-catalog-2026-12-12.json is a copy of your real catalog as it was on 2026-12-12: to use it, rename it to catalog.json and put it
+in your project folder next to your photos/ folder (after that, run python3 tools/add_photo.py --rebuild-pages).
+Not in the backup, on purpose: tools/api_key.txt, tools/local_server.txt and tools/local_api_key.txt (your keys and addresses).
+
+To go back to this version after a mistake:
+  1. Copy these files over your project, but DO NOT overwrite your own catalog.json and your photos/ folder.
+     (Copy index.html, README.md, CNAME, .gitignore, data/, tools/ and the templates in import/.)
+  2. Run: python3 tools/add_photo.py --rebuild-pages, then git add -A, git commit -m "Restore backup", git push
+
+Better backup of the real thing, using git (do this before each big change):
+  git add -A
+  git commit -m "Before the next features"
+  git tag backup-2026-12-12
+  git push
+  git push --tags
+To restore just the website files from that tag, without touching your photos or catalog:
+  git checkout backup-2026-12-12 -- index.html README.md CNAME data tools
+  git commit -m "Restore backup"
+  git push
+
+LINK PREVIEWS (added 2026-12-12): p/ID/index.html are full copies of index.html with their own preview tags, p/ID/preview.jpg and og.jpg are the preview pictures.
+After replacing index.html always run: python3 tools/add_photo.py --rebuild-pages  (then publish).
+
+ADDED 2026-12-12: Tonight layer (Cosmos tab), previous/next photograph in the details, Gallery Reset button. After replacing index.html run: python3 tools/add_photo.py --rebuild-pages
+
+PLANNER (2026-12-13): planner.js, firebase-config.js, data/objects.json (tools/build_objects.py). After replacing index.html run: python3 tools/add_photo.py --rebuild-pages
+
+SKYLINE TRACE (2026-12-13): trace.js (camera and motion sensors, Sun/Polaris calibration), opened from the location editor.
+
+2026-12-13 v9: trace uses automatic magnetic declination (WMM2025, data/wmm.json); saved traces per location with calibration labels, comparison and averaging.
+
+2026-12-13 v11: hidden Planner tab (#planner), Moon and planets sub-tab (solar.js), compare sites, year chart, location order. Run --rebuild-pages after updating index.html.
+2026-12-13 v12: Sharpless (VII/20) linked and added with names, all common names searchable, hours with time frame per site, credits at the bottom of the Planner.

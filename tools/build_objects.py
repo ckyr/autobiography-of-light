@@ -11,7 +11,7 @@ Optional extra catalogues (Sharpless, Barnard, ...): put CSV files in tools/extr
 
 Run:  python3 tools/build_objects.py
 """
-import csv, json, re, sys, urllib.request
+import csv, gzip, json, math, re, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +43,63 @@ def fetch():
             urllib.request.urlretrieve(BASE + f, SRC / f)
 
 
+# ---- Sharpless (Sh 2) catalogue, VizieR VII/20 (Sharpless 1959, ApJS 4, 257): tools/extra_data/
+B1950 = [[0.9999256794956877, -0.0111814832204662, -0.0048590038153592], [0.0111814832391717, 0.9999374848933135, -0.0000271625947142], [0.0048590037723143, -0.0000271702937440, 0.9999881946023742]]
+SH_TYPES = {"HII", "EmN", "Neb", "RfN", "SNR", "Cl+N"}   # existing objects a Sharpless region can be the same thing as
+
+
+def b1950_to_j2000(ra, de):
+    a, d = math.radians(ra), math.radians(de)
+    v = [math.cos(d) * math.cos(a), math.cos(d) * math.sin(a), math.sin(d)]
+    w = [sum(B1950[i][j] * v[j] for j in range(3)) for i in range(3)]
+    return math.degrees(math.atan2(w[1], w[0])) % 360, math.degrees(math.asin(w[2]))
+
+
+CONST_ABBR = {k.replace("_", " "): v for k, v in (x.split() for x in "Andromeda And;Antlia Ant;Apus Aps;Aquarius Aqr;Aquila Aql;Ara Ara;Aries Ari;Auriga Aur;Bootes Boo;Caelum Cae;Camelopardalis Cam;Cancer Cnc;Canes_Venatici CVn;Canis_Major CMa;Canis_Minor CMi;Capricornus Cap;Carina Car;Cassiopeia Cas;Centaurus Cen;Cepheus Cep;Cetus Cet;Chamaeleon Cha;Circinus Cir;Columba Col;Coma_Berenices Com;Corona_Australis CrA;Corona_Borealis CrB;Corvus Crv;Crater Crt;Crux Cru;Cygnus Cyg;Delphinus Del;Dorado Dor;Draco Dra;Equuleus Equ;Eridanus Eri;Fornax For;Gemini Gem;Grus Gru;Hercules Her;Horologium Hor;Hydra Hya;Hydrus Hyi;Indus Ind;Lacerta Lac;Leo Leo;Leo_Minor LMi;Lepus Lep;Libra Lib;Lupus Lup;Lynx Lyn;Lyra Lyr;Mensa Men;Microscopium Mic;Monoceros Mon;Musca Mus;Norma Nor;Octans Oct;Ophiuchus Oph;Orion Ori;Pavo Pav;Pegasus Peg;Perseus Per;Phoenix Phe;Pictor Pic;Pisces Psc;Piscis_Austrinus PsA;Puppis Pup;Pyxis Pyx;Reticulum Ret;Sagitta Sge;Sagittarius Sgr;Scorpius Sco;Sculptor Scl;Scutum Sct;Serpens Ser;Sextans Sex;Taurus Tau;Telescopium Tel;Triangulum Tri;Triangulum_Australe TrA;Tucana Tuc;Ursa_Major UMa;Ursa_Minor UMi;Vela Vel;Virgo Vir;Volans Vol;Vulpecula Vul".split(";"))}
+
+
+def sep_arcmin(a1, d1, a2, d2):
+    a1, d1, a2, d2 = map(math.radians, (a1, d1, a2, d2))
+    return math.degrees(math.acos(max(-1, min(1, math.sin(d1) * math.sin(d2) + math.cos(d1) * math.cos(d2) * math.cos(a1 - a2))))) * 60
+
+
+def add_sharpless(out):
+    """Add Sh 2 numbers as extra names of the NGC/IC/Caldwell objects they match; add the rest as new objects."""
+    folder = Path(__file__).resolve().parent / "extra_data"
+    src = folder / "sharpless-VII20-catalog.dat.gz"
+    if not src.exists():
+        print("  (no Sharpless file in tools/extra_data, skipped)"); return
+    names = {int(r["number"]): r["name"] for r in csv.DictReader(open(folder / "sharpless-names.csv", encoding="utf-8"), delimiter=";")}
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent)); import skycalc; cname = lambda ra, dec: CONST_ABBR.get(skycalc.constellation(ra, dec), skycalc.constellation(ra, dec))
+    except Exception:
+        cname = lambda ra, dec: ""
+    linked = added = 0
+    for ln in gzip.open(src, "rt"):
+        ln = ln.rstrip("\n").ljust(57); n = int(ln[0:4])
+        ra50 = (int(ln[34:36]) + int(ln[36:38]) / 60 + int(ln[38:41]) / 36000) * 15
+        de50 = (-1 if ln[41] == "-" else 1) * (int(ln[42:44]) + int(ln[44:46]) / 60 + int(ln[46:48]) / 3600)
+        d = int(ln[48:52]); form = int(ln[52]); ra, dec = b1950_to_j2000(ra50, de50)
+        sid = f"Sh2-{n}"; nm = names.get(n, "")
+        hits = []
+        if d <= 400:
+            lim = max(0.5 * d, 3) if d <= 10 else 0.35 * d
+            for o in out:
+                if o[2] in SH_TYPES or (o[2] == "PN" and d <= 10):
+                    if sep_arcmin(ra, dec, o[3], o[4]) <= lim: hits.append(o)
+        if hits:
+            for o in hits:
+                toks = [t for t in o[12].split(";") if t]
+                for t in (sid, nm):
+                    if t and t not in toks and t.lower() != (o[1] or "").lower(): toks.append(t)
+                if nm and not o[1] and len(hits) <= 2: o[1] = nm
+                o[12] = ";".join(t for t in toks if t.lower() != (o[1] or "").lower())[:240]
+            linked += 1
+        else:
+            out.append([f"Sh 2-{n}", nm, "HII", round(ra, 4), round(dec, 4), None, float(d), float(d) if form == 1 else None, None, None, None, cname(ra, dec), sid]); added += 1
+    print(f"  Sharpless: {linked} linked to existing objects, {added} added as new objects")
+
+
 def pretty(name):
     m = re.match(r"^(NGC|IC)0*(\d+)([A-Z]?)$", name)
     if m: return f"{m.group(1)} {m.group(2)}{m.group(3)}"
@@ -68,12 +125,14 @@ def main():
             # Keep what an imager can use: all nebulae, clusters and named objects; galaxies only if reasonably bright or big.
             if t in ("G", "GPair", "GTrpl", "GGroup") and not (mnum or cnum or common) and not ((mag is not None and mag <= 14.5) or (maj or 0) >= 2.5):
                 continue
-            xids = ";".join(i.strip() for i in ident.split(",") if XID.match(i.strip()))[:60]
+            others = [c.strip() for c in (r["Common names"] or "").split(",")[1:] if c.strip()]   # every extra common name stays searchable
+            xids = ";".join([i.strip() for i in ident.split(",") if XID.match(i.strip())] + others)[:240]
             key = (name if f == "NGC.csv" else None)
             rec = [pretty(name), common, t, hms(r["RA"]), dms(r["Dec"]), mag, maj, mnr, num(r["PosAng"]), mnum, cnum, r["Const"], xids]
             if any(abs(o[3] - rec[3]) < 0.01 and abs(o[4] - rec[4]) < 0.01 for o in out if o[2] == t and o[0][0] == rec[0][0]) and f != "NGC.csv":
                 continue
             out.append(rec)
+    add_sharpless(out)
     extra = Path(__file__).resolve().parent / "extra"
     if extra.exists():
         for f in sorted(extra.glob("*.csv")):

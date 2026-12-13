@@ -47,7 +47,7 @@ nav button[aria-current=true]{color:var(--ink);border-color:var(--ink)}
 #pick span{font:.95rem/1.2 var(--serif)}#pick small{display:block;color:var(--dim);font:.75rem system-ui}
 #gal{position:fixed;inset:0;display:none;overflow:auto;padding:5.5rem 1.4rem 2.5rem}
 body[data-tab=gallery] #gal{display:block}
-body:not([data-tab=cosmos]) :is(#sky,#glsky,#fps,#ctl,#hint){display:none}
+body:not([data-tab=cosmos]) :is(#sky,#glsky,#fps,#ctl,#hint,#tn){display:none}
 .top{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.2rem;max-width:1400px;margin:0 auto 1rem}
 .search{flex:0 1 30rem}
 #count{color:var(--dim)}
@@ -83,6 +83,24 @@ body:not([data-tab=cosmos]) :is(#sky,#glsky,#fps,#ctl,#hint){display:none}
 #lb .btns{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:1.4rem}
 #lb .btns button{background:#0e1527;border:1px solid #2a3557;border-radius:3px;padding:.4rem .9rem;cursor:pointer}
 #lb .btns button:hover{border-color:#6c7fb3}
+#lb .pic{position:relative}
+#lb .nav{position:absolute;top:50%;transform:translateY(-50%);z-index:1;width:2.4rem;height:3.4rem;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:rgba(2,4,10,.35);color:rgba(233,229,216,.6);cursor:pointer}
+#lb .nav:hover,#lb .nav:focus-visible{color:#fff;background:rgba(2,4,10,.65)}
+#lb .nav[hidden]{display:none}#lb .nav svg{width:1.3rem;height:1.3rem}
+#lb #lb-prev{left:.2rem}#lb #lb-next{right:.2rem}
+.bar .reset{background:none;border:0;padding:0;color:var(--dim);text-decoration:underline;cursor:pointer}
+.bar .reset:hover:not(:disabled){color:var(--ink)}.bar .reset:disabled{opacity:.35;cursor:default;text-decoration:none}
+#ctl button[aria-pressed=true]{color:var(--ink)}
+#tn{position:fixed;left:1.4rem;bottom:3.4rem;z-index:5;width:min(18rem,calc(100vw - 2.8rem));display:grid;gap:.55rem;background:#0a0f1df7;border:1px solid #2a3557;border-radius:4px;padding:.7rem .85rem;font-size:.85rem;color:var(--ink)}
+#tn[hidden]{display:none}
+#tn .r{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+#tn label{display:grid;gap:.15rem;color:var(--dim)}#tn .loc{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+#tn input{width:100%;background:#04060c;border:1px solid var(--line);border-radius:3px;padding:.25rem .4rem;color:var(--ink);font:inherit;color-scheme:dark}
+#tn input[type=range]{padding:0;accent-color:#9db4ff}
+#tn p{margin:0;color:var(--dim);font-size:.78rem}
+#tn button{background:#0e1527;border:1px solid #2a3557;border-radius:3px;padding:.25rem .6rem;cursor:pointer}#tn button:hover{border-color:#6c7fb3}
+#tn #tn-x{background:none;border:0;font-size:1.2rem;line-height:1;padding:0 .2rem;color:var(--dim)}
+#tn output{color:var(--ink)}
 @media(max-width:760px){#lb{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}#lb aside{padding-top:0;max-height:48vh}#hint{display:none}}
 @media(prefers-reduced-motion:reduce){#hint{transition:none}}
 </style></head>
@@ -91,7 +109,14 @@ body:not([data-tab=cosmos]) :is(#sky,#glsky,#fps,#ctl,#hint){display:none}
 <nav><button id="t-cosmos" aria-current="true">Cosmos</button><button id="t-gallery">Gallery</button></nav></header>
 <canvas id="glsky" aria-hidden="true"></canvas>
 <canvas id="sky" aria-label="Interactive map of the cosmos with astrophotographs"></canvas>
-<div id="ctl"><label><input type="checkbox" id="o-photos" checked>Photos</label><label><input type="checkbox" id="o-lines" checked>Constellations</label><label><input type="checkbox" id="o-names" checked>Names</label><label><input type="checkbox" id="o-grid" checked>Grid</label><button id="reset">Reset view</button></div>
+<div id="ctl"><label><input type="checkbox" id="o-photos" checked>Photos</label><label><input type="checkbox" id="o-lines" checked>Constellations</label><label><input type="checkbox" id="o-names" checked>Names</label><label><input type="checkbox" id="o-grid" checked>Grid</label><button id="tn-btn" aria-pressed="false">Tonight</button><button id="reset">Reset view</button></div>
+<div id="tn" role="dialog" aria-label="What is visible tonight" hidden><div class="r"><b>Tonight</b><button id="tn-x" aria-label="Close">×</button></div>
+<p>Shade the part of the sky below the horizon, and fade photographs that are low. Your location stays in your browser.</p>
+<label>Date<input type="date" id="tn-date"></label>
+<div class="loc"><label>Latitude<input type="number" id="tn-lat" step="any" min="-90" max="90" placeholder="north +"></label><label>Longitude<input type="number" id="tn-lon" step="any" min="-180" max="180" placeholder="east +"></label></div>
+<div class="r"><button id="tn-geo">Use my location</button><button id="tn-clear">Clear</button></div>
+<label>Time <output id="tn-time"></output><input type="range" id="tn-t" min="0" max="0" value="0" disabled></label>
+<p id="tn-sun"></p><p id="tn-msg">Enter a latitude and longitude, or use your location.</p></div>
 <div id="hint">Drag to look around, scroll or pinch to zoom, click a photograph.</div>
 <div id="fps" hidden></div><div id="tip"></div><div id="pick"></div>
 <main id="gal"><div class="top"><div class="search"><input type="search" id="q" placeholder="Search by name, object, place, telescope or story" aria-label="Search photographs" autocomplete="off" spellcheck="false"></div><span id="count"></span></div>
@@ -100,10 +125,10 @@ body:not([data-tab=cosmos]) :is(#sky,#glsky,#fps,#ctl,#hint){display:none}
 <label id="l-cat">Catalog <select id="f-cat"><option value="all">All</option><option value="messier">Messier</option><option value="caldwell">Caldwell</option></select></label>
 <label id="l-type">Type <select id="f-type"></select></label>
 <label id="l-sub" hidden><span id="sub-name">Phase</span> <select id="f-sub"></select></label>
-<label>Sort <select id="sort"></select></label></span></div>
+<label>Sort <select id="sort"></select></label><button id="f-reset" class="reset" title="Back to All: collection, filters, search and sort" disabled>Reset</button></span></div>
 <div class="grid" id="grid"></div>
 <p class="credit">Milky Way: NASA Scientific Visualization Studio, Deep Star Maps 2020. Stars and constellation figures: d3-celestial by Olaf Frohn (BSD-3-Clause). Object types and Messier and Caldwell numbers: OpenNGC (CC-BY-SA 4.0). Moon, Sun and planet values: Astronomy Engine by Don Cross (MIT licence). Background information: <a href="https://www.wikipedia.org" target="_blank" rel="noopener noreferrer">Wikipedia</a> and <a href="https://telescopius.com" target="_blank" rel="noopener noreferrer">Telescopius</a>. Light pollution (Bortle) values: <a href="https://lightpollutionmap.app" target="_blank" rel="noopener noreferrer">lightpollutionmap.app</a>. Coordinates are J2000.</p></main>
-<div id="lb" role="dialog" aria-modal="true" aria-label="Photograph"><div class="pic"><div id="lb-img" role="img"></div></div><aside id="lb-info"></aside></div>
+<div id="lb" role="dialog" aria-modal="true" aria-label="Photograph"><div class="pic"><div id="lb-img" role="img"></div><button class="nav" id="lb-prev" aria-label="Previous photograph" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 7 12l8 8"/></svg></button><button class="nav" id="lb-next" aria-label="Next photograph" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 4 8 8-8 8"/></svg></button></div><aside id="lb-info"></aside></div>
 <script>
 const V='6',QS=new URLSearchParams(location.search),D=Math.PI/180,$=s=>document.querySelector(s),SERIF='"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif',MIN=58;
 const cv=$('#sky'),ctx=cv.getContext('2d'),ptrs=new Map(),imgs={},calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -180,11 +205,11 @@ function glUpload(){
  }catch(err){console.warn('WebGL Milky Way unavailable, using the slower fallback:',err);glReady=false;return false}
 }
 function glDraw(){const w=gc.width,h=gc.height;gl.viewport(0,0,w,h);gl.useProgram(glp);gl.uniform2f(glU.res,w,h);gl.uniform2f(glU.cssSize,W,H);gl.uniform1f(glU.scale,w/W);gl.uniform1f(glU.R,R);gl.uniform1f(glU.ra0,view.ra*D);gl.uniform1f(glU.dec0,view.dec*D);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
-function drawMarker(e,x,y,n,label,es,hl){const ar=e.width_deg/e.height_deg,mw=ar>=1?MIN:MIN*ar,mh=ar>=1?MIN/ar:MIN,u=img(U(e,'thumb'));
+function drawMarker(e,x,y,n,label,es,hl){const ar=e.width_deg/e.height_deg,mw=ar>=1?MIN:MIN*ar,mh=ar>=1?MIN/ar:MIN,u=img(U(e,'thumb'));ctx.globalAlpha=tnFade(e);
  ctx.fillStyle='#0a0f1d';ctx.fillRect(x-mw/2,y-mh/2,mw,mh);if(u)ctx.drawImage(u,x-mw/2,y-mh/2,mw,mh);
  ctx.strokeStyle=hl?'#fff':'rgba(235,235,225,.75)';ctx.lineWidth=hl?2:1;ctx.strokeRect(x-mw/2,y-mh/2,mw,mh);
  ctx.font='11px system-ui,sans-serif';ctx.fillStyle='#cdd5ea';ctx.textAlign='center';ctx.fillText(label,x,y+mh/2+14);
- if(n>1)badge(x+mw/2,y-mh/2,n,es);
+ ctx.globalAlpha=1;if(n>1)badge(x+mw/2,y-mh/2,n,es);
  return Math.max(mw,mh)/2+4}
 // A round count badge on stacked photographs; hovering over it lists them.
 function badge(x,y,n,es){ctx.beginPath();ctx.arc(x,y,10,0,6.283);ctx.fillStyle='#e9e5d8';ctx.fill();ctx.fillStyle='#04060c';ctx.font='bold 11px system-ui,sans-serif';ctx.textAlign='center';ctx.fillText(n,x,y+4);badges.push({x,y,r:10,es})}
@@ -203,13 +228,14 @@ function render(){
   ctx.fillStyle=bv<.3?'#cfe0ff':bv<.8?'#fff3dc':'#ffcf9a';ctx.globalAlpha=Math.max(.22,Math.min(1,.45+(6.5-m)*.2));ctx.beginPath();ctx.arc(p[0],p[1],Math.max(.55,(6.4-m)*.42*zf),0,6.283);ctx.fill()}
  ctx.globalAlpha=1;
  if(opts.names){ctx.font='italic 15px '+SERIF;ctx.fillStyle='rgba(185,200,235,.85)';ctx.lineWidth=3;ctx.lineJoin='round';ctx.strokeStyle='rgba(0,0,0,.7)';ctx.textAlign='center';for(const[n,a,b]of sky.names){const p=P(a,b);if(p&&p[0]>0&&p[0]<W&&p[1]>0&&p[1]<H){ctx.strokeText(n,p[0],p[1]);ctx.fillText(n,p[0],p[1])}}}
+ if(TN.on)drawNight();
  hits=[];const big=[],small=[];
  for(const e of opts.photos?cat.filter(onMap):[]){const p=P(e.ra,e.dec),q=P(e.ra,Math.min(89.9,e.dec+.05));if(!p||!q)continue;
   const nx=q[0]-p[0],ny=q[1]-p[1],sc=Math.hypot(nx,ny)/.05,w=e.width_deg*sc,h=e.height_deg*sc,m=Math.max(w,h);
   if(p[0]<-Math.max(m,MIN)||p[0]>W+Math.max(m,MIN)||p[1]<-Math.max(m,MIN)||p[1]>H+Math.max(m,MIN))continue;
   (m<MIN?small:big).push({e,p,w,h,m,th:Math.atan2(nx,-ny)})}
  big.sort((a,b)=>b.m-a.m);
- const drawBig=({e,p,w,h,m,th},hl)=>{const a=th+(e.rotation||0)*D;ctx.save();ctx.translate(p[0],p[1]);ctx.rotate(a);if(e.flip)ctx.scale(-1,1);const u=(m*dpr>380&&img(U(e,'image')))||img(U(e,'thumb'));
+ const drawBig=({e,p,w,h,m,th},hl)=>{const a=th+(e.rotation||0)*D;ctx.save();ctx.globalAlpha=tnFade(e);ctx.translate(p[0],p[1]);ctx.rotate(a);if(e.flip)ctx.scale(-1,1);const u=(m*dpr>380&&img(U(e,'image')))||img(U(e,'thumb'));
   if(u)ctx.drawImage(u,-w/2,-h/2,w,h);ctx.lineWidth=hl?2:1;ctx.strokeStyle=hl?'rgba(255,255,255,.95)':'rgba(235,235,225,.35)';ctx.strokeRect(-w/2,-h/2,w,h);ctx.restore();
   hits.push({es:[e],x:p[0],y:p[1],r:m/2,rect:{a,f:!!e.flip,w,h}})};
  let front=null;for(const it of big){drawBig(it,false);if(it.e===hovE)front=it}
@@ -267,7 +293,7 @@ function hover(x,y){const t=$('#tip'),bd=badges.find(b=>Math.hypot(x-b.x,y-b.y)<
  if(pickHover&&$('#pick').style.display==='block'){clearTimeout(hideT);hideT=setTimeout(hidePick,350)}
  const es=hitsAt(x,y),top=es[0]||null;cv.style.cursor=es.length?'pointer':'';
  if(top!==hovE){hovE=top;draw()}
- t.style.display=es.length?'block':'none';if(es.length){t.textContent=es[0].title+(es.length>1?` (+${es.length-1} overlapping)`:'');t.style.left=x+14+'px';t.style.top=y+14+'px'}}
+ t.style.display=es.length?'block':'none';if(es.length){t.textContent=es[0].title+(es.length>1?` (+${es.length-1} overlapping)`:'')+tnTip(es[0]);t.style.left=x+14+'px';t.style.top=y+14+'px'}}
 cv.addEventListener('pointerleave',()=>{if(hovE){hovE=null;draw()}$('#tip').style.display='none'});
 cv.addEventListener('pointermove',e=>{const prev=ptrs.get(e.pointerId);
  if(!prev){hover(e.clientX,e.clientY);return}
@@ -278,7 +304,9 @@ const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);cv.classL
  if(e.type=='pointerup'&&drag&&drag.moved<6&&!ptrs.size)activate(e.clientX,e.clientY)};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.0011))},{passive:false});
-addEventListener('keydown',e=>{if(e.key=='Escape'){hidePick();return closeLB()}if(document.body.dataset.tab!='cosmos'||lbItem)return;
+addEventListener('keydown',e=>{if(e.key=='Escape'){hidePick();$('#tn').hidden=true;return closeLB()}const typing=/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName);
+ if(lbItem&&!typing&&(e.key=='ArrowLeft'||e.key=='ArrowRight')){e.preventDefault();return lbStep(e.key=='ArrowLeft'?-1:1)}
+ if(document.body.dataset.tab!='cosmos'||lbItem||typing)return;
  const m={ArrowLeft:[-40,0],ArrowRight:[40,0],ArrowUp:[0,-40],ArrowDown:[0,40]}[e.key];if(m){e.preventDefault();pan(...m)}
  else if(e.key=='+'||e.key=='=')zoom(.8);else if(e.key=='-')zoom(1.25)});
 addEventListener('resize',resize);
@@ -295,8 +323,8 @@ function dms(ra,dec){const t=Math.round(ra/15*3600)%86400,s=dec<0?'−':'+',a=Ma
 const tags=e=>[e.messier&&'Messier '+e.messier,e.caldwell&&'Caldwell '+e.caldwell].filter(Boolean).join(', ');
 // Lightbox
 const facts=r=>(r=r.filter(x=>x[1]),r.length?`<dl>${r.map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>`:''),sec=(h,b)=>b?`<h4>${h}</h4>${b}`:'';
-let lbPushed=false;const TITLE='the autobiography of light',BASE=new URL(document.baseURI).pathname,PHOTO_URL=e=>BASE+'p/'+encodeURIComponent(e.id)+'/';
-function openLB(e,fromLink){lbItem=e;$('#tip').style.display='none';const h=PHOTO_URL(e);if(fromLink){history.replaceState(null,'',h);lbPushed=false}else if(location.pathname!=h){history.pushState(null,'',h);lbPushed=true}document.title=e.title+' \u00b7 '+TITLE;const L=$('#lb-img'),c=catOf(e);L.style.backgroundImage=`url("${U(e,'image')}")`;L.setAttribute('aria-label',e.title);
+let lbPushed=false,navList=[];const TITLE='the autobiography of light',BASE=new URL(document.baseURI).pathname,PHOTO_URL=e=>BASE+'p/'+encodeURIComponent(e.id)+'/';
+function openLB(e,fromLink,keep){lbItem=e;$('#tip').style.display='none';const h=PHOTO_URL(e);if(fromLink||keep){history.replaceState(null,'',h);if(!keep)lbPushed=false}else if(location.pathname!=h){history.pushState(null,'',h);lbPushed=true}document.title=e.title+' \u00b7 '+TITLE;const L=$('#lb-img'),c=catOf(e);L.style.backgroundImage=`url("${U(e,'image')}")`;L.setAttribute('aria-label',e.title);
  const story=String(e.story||'').split(/\n\s*\n/).filter(s=>s.trim()).map(s=>`<p>${esc(s)}</p>`).join(''),
   fov=e.width_deg?`${(+e.width_deg).toFixed(2)}° × ${(+e.height_deg).toFixed(2)}°`:'';
  // About the subject, then when and where; the equipment and settings come under "How it was captured".
@@ -310,8 +338,16 @@ function openLB(e,fromLink){lbItem=e;$('#tip').style.display='none';const h=PHOT
  $('#lb-info').innerHTML=`<h2>${esc(e.title)}</h2><p class="sub">${esc(e.designation||e.subject||'')}</p>`+facts(top)+sec('How it was captured',facts(how))+
   sec('Wiki',story+(story&&e.story_credit?`<p class="src">${esc(e.story_credit)}</p>`:''))+
   `<div class="btns">${onMap(e)?'<button id="lb-cosmos">Show on cosmos</button>':''}<button id="lb-x">Close</button></div>`;
- $('#lb').classList.add('open');$('#lb-x').onclick=closeLB;const info=$('#lb-info');$('#lb-x').focus({preventScroll:true});info.scrollTop=0;requestAnimationFrame(()=>{info.scrollTop=0});
+ $('#lb').classList.add('open');lbNav();$('#lb-x').onclick=closeLB;const info=$('#lb-info');$('#lb-x').focus({preventScroll:true});info.scrollTop=0;requestAnimationFrame(()=>{info.scrollTop=0});
  if(onMap(e))$('#lb-cosmos').onclick=()=>{hideLB();lbPushed=false;tab('cosmos');fly({ra:e.ra,dec:e.dec,fov:clamp(Math.max(e.width_deg,e.height_deg)*3.2,5,120)})}}
+// Previous and next photograph, in the order the Gallery is showing them (arrow keys, the two buttons, or a swipe).
+function lbList(){return navList.includes(lbItem)?navList:cat}
+function lbStep(d){if(!lbItem)return;const L=lbList(),n=L[L.indexOf(lbItem)+d];if(n)openLB(n,false,true)}
+function lbNav(){const L=lbList(),i=L.indexOf(lbItem);$('#lb-prev').hidden=!L[i-1];$('#lb-next').hidden=!L[i+1];clearTimeout(lbNav.t);lbNav.t=setTimeout(()=>{for(const q of[L[i-1],L[i+1]])if(q)new Image().src=U(q,'image')},500)}
+$('#lb-prev').onclick=()=>lbStep(-1);$('#lb-next').onclick=()=>lbStep(1);
+{let sx=0,sy=0,st=0;const pic=$('#lb .pic');
+ pic.addEventListener('touchstart',e=>{if(e.touches.length==1){sx=e.touches[0].clientX;sy=e.touches[0].clientY;st=Date.now()}else st=0},{passive:true});
+ pic.addEventListener('touchend',e=>{if(!st||!e.changedTouches.length)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Date.now()-st<700&&Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy))lbStep(dx<0?1:-1);st=0},{passive:true})}
 function hideLB(){$('#lb').classList.remove('open');lbItem=null;document.title=TITLE}
 function closeLB(){const was=lbItem&&location.pathname.startsWith(BASE+'p/');hideLB();if(!was)return;if(lbPushed){lbPushed=false;history.back()}else history.replaceState(null,'',BASE+'#'+document.body.dataset.tab)}
 function route(first){const h=location.hash,m=location.pathname.slice(BASE.length).match(/^p\/([^/]+)\/?$/),id=m?decodeURIComponent(m[1]):h.startsWith('#photo/')?decodeURIComponent(h.slice(7)):null;if(id!==null){const e=cat.find(x=>x.id==id);if(e){if(first)tab('gallery',true);openLB(e,true);return}history.replaceState(null,'',BASE+'#gallery');first&&tab('gallery');return}hideLB();tab(h=='#gallery'?'gallery':'cosmos')}
@@ -355,15 +391,55 @@ function gallery(){const terms=$('#q').value.trim().toLowerCase().split(/\s+/).f
  const srt=$('#sort'),kind=deep?'f':'s';if(srt.dataset.k!=kind){srt.innerHTML=SORTS[deep?'full':'simple'].map(([v,l])=>`<option value="${v}">${l}</option>`).join('');srt.dataset.k=kind;srt.value='new'}
  const k=srt.value,a=pool.filter(e=>(!deep||((cf=='all'||num(e,cf))&&(tf=='all'||!ts.includes(tf)||e.object_type==tf)))&&(!sd||sv=='all'||subVals.length<2||sd[1](e)==sv)&&match(e)),
  by={new:(x,y)=>dcmp(x,y,-1),old:(x,y)=>dcmp(x,y,1),name:(x,y)=>x.title.localeCompare(y.title),ra:(x,y)=>cmp(x.ra??1e9,y.ra??1e9),dist:(x,y)=>cmp(big(x.distance_ly),big(y.distance_ly)),num:(x,y)=>cmp(big(num(x,cf)),big(num(y,cf)))};
- a.sort(by[k]);const ln=s=>s?`<span>${esc(s)}</span>`:'';
+ a.sort(by[k]);navList=a;$('#f-reset').disabled=!(col!='all'||terms.length||cf!='all'||tf!='all'||(sd&&subVals.length>1&&sv!='all')||k!='new');const ln=s=>s?`<span>${esc(s)}</span>`:'';
  const long=a.filter(e=>catOf(e)=='deepsky'||(catOf(e)=='nightsky'&&e.frames>1)),timed=long.filter(e=>+it(e)>0),total=timed.reduce((t,e)=>t+ +it(e),0);
  $('#count').textContent=(!cat.length?'No photographs yet. See the README to add one.':a.length<pool.length?`${a.length} of ${pool.length} photographs`:`${pool.length} photograph${pool.length==1?'':'s'}`)+(total>0?`, ${fmtTotal(total)} of integration`:'');
  $('#count').title=total>0?`Total integration time of the photographs shown (deep sky, and night sky made of several frames)`+(timed.length<long.length?`; ${long.length-timed.length} of them ${long.length-timed.length==1?'has':'have'} no total integration time and ${long.length-timed.length==1?'is':'are'} not counted`:''):'';
  $('#grid').innerHTML=a.map(e=>`<button class="card" data-i="${cat.indexOf(e)}"><img loading="lazy" src="${esc(U(e,'thumb'))}" alt="${esc(e.title)}"><b>${esc(e.title)}</b>`+cardLines(e).map(l=>ln(l.filter(Boolean).join(', '))).join('')+`</button>`).join('')||(cat.length?(pool.length?'<p class="empty">No photographs match your search.</p>':'<p class="empty">No photographs in this collection yet.</p>'):'')}
 $('#grid').onclick=e=>{const c=e.target.closest('.card');if(c)openLB(cat[+c.dataset.i])};
 $('#q').oninput=gallery;$('#q').onkeydown=e=>{if(e.key=='Escape'&&e.target.value){e.target.value='';gallery()}};
+$('#f-reset').onclick=()=>{$('#q').value='';$('#f-cat').value='all';$('#f-type').value='all';$('#f-sub').value='all';$('#sort').value='new';setCol('all')};
 $('#cats').onclick=e=>{const b=e.target.closest('button');if(b)setCol(b.dataset.c)};
 $('#f-cat').onchange=e=>{const s=$('#sort');if(e.target.value!='all')s.value='num';else if(s.value=='num')s.value='new';gallery()};$('#f-type').onchange=gallery;$('#f-sub').onchange=gallery;$('#sort').onchange=gallery;
+// ---- Tonight: which part of the sky is above the horizon, for a date, a time and a place chosen by the visitor.
+const TN={on:false,lat:0,lon:0,t:0,lst:0,set:0},nc=document.createElement('canvas'),nctx=nc.getContext('2d');let nimg=null;
+const jdOf=ms=>ms/864e5+2440587.5,tnF=ms=>new Date(ms).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'});
+const lstDeg=(ms,lon)=>(((280.46061837+360.98564736629*(jdOf(ms)-2451545)+lon)%360)+360)%360;   // local sidereal time, in degrees
+function sunEq(ms){const n=jdOf(ms)-2451545,L=(280.460+.9856474*n)%360,g=(357.528+.9856003*n)*D,lam=(L+1.915*Math.sin(g)+.02*Math.sin(2*g))*D,eps=(23.439-4e-7*n)*D;return[Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam))/D,Math.asin(Math.sin(eps)*Math.sin(lam))/D]}
+const altOf=(ra,dec,lst,lat)=>Math.asin(clamp(Math.sin(lat*D)*Math.sin(dec*D)+Math.cos(lat*D)*Math.cos(dec*D)*Math.cos((lst-ra)*D),-1,1))/D;
+const sunAlt=ms=>{const[ra,dec]=sunEq(ms);return altOf(ra,dec,lstDeg(ms,TN.lon),TN.lat)};
+// Sunset to the next sunrise, for the evening of the chosen date at the chosen place.
+function tnRange(ds){const[y,m,d]=ds.split('-').map(Number),noon=Date.UTC(y,m-1,d,12)-TN.lon/15*36e5,st=3e5;let set=null,rise=null,prev=sunAlt(noon);
+ for(let t=noon+st;t<=noon+30*36e5;t+=st){const a=sunAlt(t);const x=t-st+st*(prev+.833)/(prev-a);if(set===null&&prev>=-.833&&a<-.833)set=x;else if(set!==null&&a>=-.833&&prev<-.833){rise=x;break}prev=a}
+ if(set!==null)return{set,rise:rise??set+12*36e5,note:''};
+ return{set:noon,rise:noon+24*36e5,note:sunAlt(noon+12*36e5)<-.833?'The Sun stays below the horizon all day here.':'The Sun does not set here on this date.'}}
+function tnUpdate(fresh){const lat=parseFloat($('#tn-lat').value),lon=parseFloat($('#tn-lon').value),ds=$('#tn-date').value,sl=$('#tn-t'),ok=isFinite(lat)&&isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180&&/^\d{4}-\d\d-\d\d$/.test(ds);
+ TN.on=ok;$('#tn-btn').setAttribute('aria-pressed',ok);
+ if(!ok){sl.disabled=true;$('#tn-time').textContent='';$('#tn-sun').textContent='';$('#tn-msg').textContent='Enter a latitude and longitude, or use your location.';draw();return}
+ TN.lat=clamp(lat,-89.9,89.9);TN.lon=lon;
+ if(fresh){const r=tnRange(ds),n=Math.max(1,Math.round((r.rise-r.set)/6e5));TN.set=r.set;sl.max=n;sl.value=Math.round(n/2);$('#tn-sun').textContent=r.note?'':`Sunset ${tnF(r.set)}, sunrise ${tnF(r.rise)}`;$('#tn-msg').textContent=r.note||`Times are in your device's time zone. Hover a photograph for its height above the horizon.`}
+ sl.disabled=false;TN.t=TN.set+ +sl.value*6e5;$('#tn-time').textContent=tnF(TN.t);draw()}
+for(const id of['#tn-date','#tn-lat','#tn-lon'])$(id).oninput=()=>tnUpdate(true);
+$('#tn-t').oninput=()=>tnUpdate(false);
+{const n=new Date();$('#tn-date').value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`}
+$('#tn-btn').onclick=()=>{const t=$('#tn');t.hidden=!t.hidden;if(!t.hidden)$('#tn-lat').focus({preventScroll:true})};$('#tn-x').onclick=()=>{$('#tn').hidden=true};
+$('#tn-clear').onclick=()=>{$('#tn-lat').value=$('#tn-lon').value='';tnUpdate(true)};
+$('#tn-geo').onclick=()=>{const m=$('#tn-msg');if(!navigator.geolocation){m.textContent='Your browser cannot share its location. Type the coordinates instead.';return}m.textContent='Asking for your location...';
+ navigator.geolocation.getCurrentPosition(p=>{$('#tn-lat').value=p.coords.latitude.toFixed(3);$('#tn-lon').value=p.coords.longitude.toFixed(3);tnUpdate(true)},()=>{m.textContent='Your location was not shared. Type the coordinates instead.'},{timeout:15000,maximumAge:36e5})};
+const tnAlt=e=>altOf(e.ra,e.dec,TN.lst,TN.lat),tnFade=e=>{if(!TN.on||!onMap(e))return 1;const a=tnAlt(e);return a<=0?.3:.3+.7*Math.min(1,a/25)};
+const tnTip=e=>{if(!TN.on||!onMap(e))return'';TN.lst=lstDeg(TN.t,TN.lon);const a=tnAlt(e);return a>0?` · ${Math.round(a)}° above the horizon`:' · below the horizon'};
+const vec=(ra,dec)=>{const dl=(ra-view.ra)*D,p=dec*D,cp=Math.cos(p),sp=Math.sin(p),cd=Math.cos(dl);return[-cp*Math.sin(dl),c0*sp-s0*cp*cd,s0*sp+c0*cp*cd]};   // a sky position in the view's own frame
+function drawNight(){TN.lst=lstDeg(TN.t,TN.lon);const sc=4,mw=Math.ceil(W/sc),mh=Math.ceil(H/sc);
+ if(nc.width!=mw||nc.height!=mh){nc.width=mw;nc.height=mh;nimg=nctx.createImageData(mw,mh);for(let i=0;i<nimg.data.length;i+=4){nimg.data[i]=2;nimg.data[i+1]=4;nimg.data[i+2]=10}}
+ // Every pixel of a small mask: the projection undone, then the height above the horizon (the dot product with the zenith).
+ const z=vec(TN.lst,TN.lat),R2=2*R,d=nimg.data;
+ for(let j=0;j<mh;j++){const Y=(H/2-(j+.5)*sc)/R2;for(let i=0;i<mw;i++){const X=((i+.5)*sc-W/2)/R2,r2=X*X+Y*Y,f=1/(1+r2),sa=2*X*f*z[0]+2*Y*f*z[1]+(1-r2)*f*z[2];d[((j*mw+i)<<2)+3]=153*clamp(.5-sa/.04,0,1)}}
+ nctx.putImageData(nimg,0,0);ctx.imageSmoothingEnabled=true;ctx.drawImage(nc,0,0,mw,mh,0,0,mw*sc,mh*sc);
+ const ring=[],sl=Math.sin(TN.lat*D),cl=Math.cos(TN.lat*D);
+ for(let A=0;A<=360;A+=2){const sa=Math.sin(A*D),sd=cl*Math.cos(A*D),cdc=Math.sqrt(Math.max(1e-12,1-sd*sd));ring.push([TN.lst-Math.atan2(-sa*cl,-sl*sd)/D,Math.asin(sd)/D])}
+ ctx.strokeStyle='rgba(255,214,140,.75)';ctx.lineWidth=1.5;ctx.beginPath();path([ring]);ctx.stroke();
+ const zp=P(TN.lst,TN.lat);if(zp&&zp[0]>0&&zp[0]<W&&zp[1]>0&&zp[1]<H){ctx.strokeStyle='rgba(255,214,140,.9)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(zp[0]-6,zp[1]);ctx.lineTo(zp[0]+6,zp[1]);ctx.moveTo(zp[0],zp[1]-6);ctx.lineTo(zp[0],zp[1]+6);ctx.stroke();
+  ctx.font='11px system-ui,sans-serif';ctx.fillStyle='rgba(255,214,140,.95)';ctx.textAlign='left';ctx.fillText('overhead',zp[0]+9,zp[1]+4)}}
 function tab(t,keep){document.body.dataset.tab=t;for(const n of['cosmos','gallery'])$('#t-'+n).setAttribute('aria-current',n==t);if(!keep)history.replaceState(null,'','#'+t);if(t=='cosmos')draw()}
 $('#t-cosmos').onclick=()=>tab('cosmos');$('#t-gallery').onclick=()=>tab('gallery');
 Promise.all([fetch('data/sky.json?v='+V).then(r=>r.json()),fetch('catalog.json',{cache:'no-cache'}).then(r=>r.json())]).then(([s,c])=>{sky=s;cat=c;gallery();resize();fitHome();route(true)})

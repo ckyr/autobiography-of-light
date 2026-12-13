@@ -968,5 +968,26 @@
   "v": 1797091456,
   "image": "photos/m44dec26.jpg",
   "thumb": "photos/thumbs/m44dec26.jpg"
+ },
+ {
+  "id": "sun20261031",
+  "title": "Sun 2026Oct31",
+  "category": "solarsystem",
+  "subject": "Sun",
+  "date": "2026-10-31",
+  "time_local": "15:14:53",
+  "timezone": "America/New_York",
+  "constellation": "Libra",
+  "location": "Irvington, NY",
+  "telescope": "Vaonis Vespera Pro",
+  "focal_length_mm": 250.0,
+  "filters": "Vaonis Solar Filter",
+  "datetime_utc": "2026-10-31T19:14:53Z",
+  "planet_distance_au": 0.993,
+  "planet_distance_million_km": 148.5,
+  "apparent_diameter_arcmin": 32.2,
+  "v": 1797121327,
+  "image": "photos/sun20261031.jpg",
+  "thumb": "photos/thumbs/sun20261031.jpg"
  }
 ]

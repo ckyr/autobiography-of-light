@@ -542,6 +542,12 @@ Crediting a source does not give you permission to copy it. Text on websites suc
 ## Updates and browser caching
 Browsers keep copies of files, which is why a refresh was needed while you tested locally. Visitors to the finished site are much less affected: the catalog is always re-checked, every photo's address carries a version number that changes when you add or replace it, and the sky data carries a version in `index.html` (`const V`). Change that value if you ever replace `data/milkyway.jpg` or `data/sky.json`. GitHub Pages also tells browsers to keep files for only about ten minutes, so new photos normally show up within that time with a normal reload. If you later switch on Cloudflare's proxy, purge its cache from the Cloudflare dashboard after publishing changes to existing files.
 
+## Backups and restoring
+- **What a full backup zip contains.** The whole site except your private files: it does **not** include your real `catalog.json` or any copy of it (`your-catalog-...json`), your photos folder contents beyond the samples, `tools/api_key.txt`, `tools/local_server.txt`, `tools/local_api_key.txt`, `tools/openngc/` and `import/`. (`tools/catalog.json` is different: it is the built-in object list the tools use, and it is included.)
+- **Restoring from a backup zip.** Copy the files over your project folder, **but keep your own `catalog.json` and your `photos/` folder**; if you ever lose your catalog, it is in your GitHub repository (the last pushed copy) or in your own copy. Without a `catalog.json`, `add_photo.py` starts a new empty one. Then run `python3 tools/add_photo.py --rebuild-pages`, and commit and push.
+- **Rebuilding the Planner's object list.** `python3 tools/build_objects.py` downloads OpenNGC again into `tools/openngc/` and merges the Sharpless data from `tools/extra_data/`. You only need it to change the object list.
+- **Backups with git** are the safest way to keep your real catalog and photos: commit before each big change and tag it (`git tag backup-DATE`), as described in `BACKUP-NOTES.txt`.
+
 ## Data credits
 - `data/sky.json` is derived from d3-celestial by Olaf Frohn (BSD-3-Clause, https://github.com/ofrohn/d3-celestial): about 41,000 stars down to magnitude 8, constellation lines and names. Fainter stars appear as you zoom in.
 - Moon, Sun and planet calculations use Astronomy Engine by Don Cross (MIT licence, https://github.com/cosinekitty/astronomy). It runs on your computer when you import a photo; nothing from it is published on the website.
@@ -549,4 +555,5 @@ Browsers keep copies of files, which is why a refresh was needed while you teste
 - Light pollution (Bortle) values: https://lightpollutionmap.app.
 - `data/milkyway.jpg` is made from the Milky Way background of Deep Star Maps 2020 by NASA's Scientific Visualization Studio (https://svs.gsfc.nasa.gov/4851), tone-mapped, cleaned of faint-star grain and resized (4096x2048 or 6144x3072, see "Changing the Milky Way image") with RA 0h at the left edge.
 - `data/objects.json` (the Planner's object list) is derived from OpenNGC by Mattia Verga (CC-BY-SA 4.0, https://github.com/mattiaverga/OpenNGC), with sizes and magnitudes.
+- The Sharpless (Sh 2) data in `tools/extra_data/` is the catalogue of HII regions by S. Sharpless (1959, Astrophysical Journal Supplement 4, 257), as distributed by the Centre de Données astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. The nicknames in `sharpless-names.csv` are added by hand.
 - `tools/catalog.json` is derived from OpenNGC by Mattia Verga (CC-BY-SA 4.0, https://github.com/mattiaverga/OpenNGC): object types and Messier and Caldwell numbers.

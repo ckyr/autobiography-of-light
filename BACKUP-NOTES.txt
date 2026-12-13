@@ -50,3 +50,8 @@ SKYLINE TRACE (2026-12-13): trace.js (camera and motion sensors, Sun/Polaris cal
 
 2026-12-13 v11: hidden Planner tab (#planner), Moon and planets sub-tab (solar.js), compare sites, year chart, location order. Run --rebuild-pages after updating index.html.
 2026-12-13 v12: Sharpless (VII/20) linked and added with names, all common names searchable, hours with time frame per site, credits at the bottom of the Planner.
+2026-12-13 v13: other names shown under each row in the Planner list.
+
+UPDATE 2026-12-13 (v13 and later): full backups no longer contain catalog.json or your-catalog-*.json at all, so your real catalog is never overwritten by a restore.
+When restoring, keep your own catalog.json and photos/ folder (the notes above about a SAMPLE catalog.json are from the first backup only).
+See "Backups and restoring" in README.md.

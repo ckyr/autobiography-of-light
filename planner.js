@@ -226,6 +226,7 @@ function prep() {
     const keys = new Set([norm(id), ...(x || '').split(';').filter(Boolean).map(norm)]);
     if (m) keys.add('M' + m); if (c) keys.add('C' + c);
     o.keys = keys;
+    o.aka = (x || '').split(';').filter(t => t && !/^LBN/.test(t) && t.toLowerCase() != String(common || '').toLowerCase()).map(t => t.replace(/^Sh2-/, 'Sh 2-'));   // other names, shown under the title in the list
     o.name = (m ? `M ${m} · ` : '') + id + (c ? ` · C ${c}` : '') + (common ? ` · ${common}` : '');
     o.cats = { messier: !!m, caldwell: !!c, ngc: /^NGC/.test(id), ic: /^IC/.test(id), sh2: [...keys].some(k => /^SH2\d/.test(k)), barnard: /^B \d/.test(id) || [...keys].some(k => /^B\d+[A-Z]?$/.test(k)) };
     o.search = (o.name + ' ' + [...keys].join(' ') + ' ' + con + ' ' + (TYPES[type] || '')).toLowerCase();
@@ -313,7 +314,7 @@ function paintList() {
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
     return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h</em><b>${esc(o.name)}</b>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
-<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${cmpLocs.length ? '<br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') : ''}</small></button>`;
+${o.aka.length ? `<small>also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${cmpLocs.length ? '<br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };

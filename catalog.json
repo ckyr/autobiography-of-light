@@ -1068,23 +1068,6 @@
   "thumb": "photos/thumbs/moon12dec26.jpg"
  },
  {
-  "id": "m35dec25",
-  "title": "M35dec25",
-  "category": "deepsky",
-  "date": "2026-12-13",
-  "object_type": "Open cluster",
-  "messier": 35,
-  "constellation": "Gemini",
-  "ra": 92.2404,
-  "dec": 24.328,
-  "width_deg": 1.358,
-  "height_deg": 1.358,
-  "rotation": 43.0,
-  "v": 1797190922,
-  "image": "photos/m35dec25.jpg",
-  "thumb": "photos/thumbs/m35dec25.jpg"
- },
- {
   "id": "m36dec26",
   "title": "Pinwheel cluster",
   "category": "deepsky",
@@ -1139,5 +1122,33 @@
   "v": 1797191091,
   "image": "photos/m37dec26.jpg",
   "thumb": "photos/thumbs/m37dec26.jpg"
+ },
+ {
+  "id": "m35dec26",
+  "title": "Shoe buckle cluster",
+  "category": "deepsky",
+  "designation": "M35",
+  "date": "2026-12-13",
+  "distance_ly": 2900.0,
+  "object_type": "Open cluster",
+  "messier": 35,
+  "constellation": "Gemini",
+  "location": "Irvington, NY",
+  "bortle": 7.6,
+  "telescope": "Vaonis Vespera Pro",
+  "focal_length_mm": 250.0,
+  "total_integration_time": 2550.0,
+  "sub_exposure_seconds": 10.0,
+  "frames": 255,
+  "software": "Seti Astro Suite",
+  "story": "Messier 35 or M35, also known as NGC 2168 or the Shoe-Buckle Cluster, is a relatively close open cluster of stars in the west of Gemini, at about the declination of the Sun when the latter is at June solstice. It was discovered by Philippe Loys de Ch\u00e9seaux around 1745 and independently discovered by John Bevis before 1750. It is scattered over part of the sky almost the size of the full moon and is 2,970 light-years (912 parsecs) away. The compact open cluster NGC 2158 lies directly southwest of it.",
+  "ra": 92.2404,
+  "dec": 24.328,
+  "width_deg": 1.358,
+  "height_deg": 1.358,
+  "rotation": 43.0,
+  "v": 1797191799,
+  "image": "photos/m35dec26.jpg",
+  "thumb": "photos/thumbs/m35dec26.jpg"
  }
 ]

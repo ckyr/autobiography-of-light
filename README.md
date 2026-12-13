@@ -499,6 +499,16 @@ Hold the phone upright, as if taking a photo, and do the trace in daylight so yo
 
 **Frames.** **Edit** next to Frame saves the field of view (width by height in degrees) of a telescope or camera. The list then shows each object as a percentage of the short side of the frame, and you can show only objects that fit (10 to 90 per cent), those too big for one frame (a mosaic), or those too small. Sizes are the long axis of each object as listed in the catalogue; they are a guide, since very faint outer parts are not counted.
 
+**Keeping the Planner out of sight.** The Planner tab is hidden for visitors. To show it on one of your devices, open `https://cosmos.ckyr.us/#planner` once; the tab then stays visible on that device (it is remembered in the browser, not in the repository). Save that address as a bookmark or a Home Screen icon on your phone and it opens straight into the Planner. The link "Hide the Planner tab on this device" at the bottom of the Planner switches it off again. Nothing private is in the repository: your locations and horizons live only in your browser and your Google account.
+
+**Moon and planets.** The Planner has two sub-tabs. *Moon and planets* uses the same location, horizon and date as the deep-sky tab: tonight's height and direction chart (the grey area is your horizon in the direction the object is in, the line turns grey when it is behind it), the coming days (including hours above your horizon after sunset) and the visibility calculator, which now counts an object as visible only when it clears the horizon you drew (plus any extra clearance you add). The file is `solar.js`.
+
+**Several sites at once.** Under the location list, press the site names to count the usable hours at those sites too. Each row then shows the hours per site (the best one in bold), and the order and the "at least ... usable hours" filter use the best site. The sky dome still draws the main location.
+
+**Through the year.** Select an object and scroll to "Through the year": tick any of your locations to draw one line each, with the usable hours of every night of the year. It is calculated in your browser; nothing is downloaded.
+
+**Order of locations.** The Order button next to New lets you move locations up and down or sort them A to Z. The order is saved with your account.
+
 **Saving, and your account.** Without any setup, locations, horizons and frames are saved in this browser only. To keep them in your Google account and use them on your phone, iPad and computer, set up sign-in once (it works the way the stringing app does, with Firebase):
 1. In the Firebase console, open the project of your stringing app. **Authentication > Settings > Authorized domains > Add domain**: `cosmos.ckyr.us`. (Google sign-in is already switched on there.)
 2. **Project settings > General > Your apps**: add a web app (or use the existing one) and copy its `firebaseConfig`. Paste it into `firebase-config.js` in place of `window.PLANNER_FIREBASE = null;`, like this: `window.PLANNER_FIREBASE = { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." };` These settings are not secret.

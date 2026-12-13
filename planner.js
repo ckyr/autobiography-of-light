@@ -60,7 +60,7 @@ const hzAt = (loc, az) => { const h = loc.horizon, a = ((az % 360) + 360) % 360,
 
 // ---------- storage
 const KEY = 'planner.v1', uid = () => Math.random().toString(36).slice(2, 10);
-function load() { try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { } S.locations ||= []; S.fovs ||= []; S.deleted ||= {}; S.prefs = { cap: 80, minAlt: 0, mode: 'astro', ...S.prefs }; }
+function load() { try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { } S.locations ||= []; S.fovs ||= []; S.deleted ||= {}; S.prefs = { cap: 80, minAlt: 0, mode: 'astro', compare: [], ...S.prefs }; }
 function save(touch) { if (touch) { touch.updated = Date.now(); } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } clearTimeout(saveT); saveT = setTimeout(() => Sync.push(), 1500); }
 function merge(a, b) {   // combine two copies of the data (this device and the cloud): newest edit of each item wins
   const out = { locations: [], fovs: [], deleted: { ...(a.deleted || {}), ...(b.deleted || {}) }, active: a.active || b.active, prefs: (a.prefsAt || 0) >= (b.prefsAt || 0) ? a.prefs : b.prefs, prefsAt: Math.max(a.prefsAt || 0, b.prefsAt || 0) };
@@ -136,6 +136,16 @@ const CSS = `
 #pl-modal canvas{display:block;width:100%;touch-action:none;cursor:crosshair;border:1px solid var(--line);background:#070b16}
 #pl-modal h2{font:italic 1.3rem var(--serif);margin:0 0 .6rem}#pl-modal .msg{color:var(--dim);font-size:.82rem;margin:.3rem 0}
 #pl-toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:12;background:#0a0f1df5;border:1px solid #2a3557;border-radius:4px;padding:.4rem .8rem;color:var(--ink);font-size:.85rem;display:none;max-width:90vw}
+#planner .f>*{min-width:0}#planner input[type=search]{width:100%;min-width:0}
+#planner .subtabs{display:flex;gap:.4rem;max-width:1700px;margin:0 auto .9rem}
+#planner .subtabs button{background:none;border:1px solid var(--line);border-radius:3px;padding:.35rem .9rem;color:var(--dim);font:inherit;cursor:pointer}
+#planner .subtabs button[aria-current=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
+#planner[data-sub=solar] .ds,#planner[data-sub=solar] #pl-main{display:none}#planner[data-sub=deep] #pl-solar{display:none}
+#planner .chips{display:flex;flex-wrap:wrap;gap:.3rem;margin:.25rem 0 .5rem}
+#planner .chip{background:none;border:1px solid var(--line);border-radius:12px;padding:.15rem .6rem;color:var(--dim);font:.78rem system-ui;cursor:pointer}
+#planner .chip[aria-pressed=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
+#planner .bs{color:var(--ink);font-weight:600}
+#planner .yl{display:flex;gap:.35rem;align-items:center;color:var(--ink);font-size:.82rem}#planner .yl i{width:.8rem;height:.25rem;border-radius:2px;display:inline-block}
 @media(max-width:1100px){#planner .grid{grid-template-columns:1fr}}
 @media(max-width:760px){#planner{padding-top:7.2rem!important}}`;
 function note(t) { const e = $('#pl-toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => e.style.display = 'none', 5000); }
@@ -146,14 +156,15 @@ function build() {
   const el = document.createElement('div'); el.id = 'pl-toast'; document.body.appendChild(el);
   const md = document.createElement('div'); md.id = 'pl-modal'; document.body.appendChild(md);
   $('#planner').innerHTML = `
+<div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button></div>
 <div class="top">
- <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button></span></label>
+ <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
  <label>Night of<input type="date" id="pl-date"></label>
- <label>Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
- <label>Only between<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> and <input type="time" id="pl-to"></span></label>
+ <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
+ <label class="ds">Only between<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> and <input type="time" id="pl-to"></span></label>
  <div class="auth" id="pl-auth"></div>
 </div>
-<div id="pl-main"></div>`;
+<div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>`;
   $('#pl-main').innerHTML = `
 <div class="msg" id="pl-night"></div>
 <div class="grid">
@@ -179,15 +190,17 @@ function build() {
  <button class="b" id="pl-reset" style="margin-top:.6rem">Reset filters</button>
  </details>
 </div>
-<div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
+<div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
 <div id="pl-detail"></div>
 </div>`;
+  $('#planner').dataset.sub = sub; $$('.pl-sub').forEach(b => { b.setAttribute('aria-current', b.dataset.s == sub); b.onclick = () => setSub(b.dataset.s); });
+  $('#pl-order').onclick = editOrder; $('#pl-hide').onclick = e => { e.preventDefault(); window.cosmosHidePlanner && cosmosHidePlanner(); };
   $('#pl-fd').open = innerWidth > 1100;
   const prefs = S.prefs; $('#pl-cap').value = prefs.cap; $('#pl-minalt').value = prefs.minAlt; $('#pl-mode').value = prefs.mode;
   $('#pl-edit').onclick = () => editLoc(S.locations.find(l => l.id == S.active)); $('#pl-new').onclick = () => editLoc(null);
   $('#pl-loc').onchange = e => { S.active = e.target.value; save(); recompute(); };
   $('#pl-fovedit').onclick = editFov;
-  for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
+  for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
@@ -238,6 +251,7 @@ function matchPhotos() {
 const loc = () => S.locations.find(l => l.id == S.active);
 function recompute() {
   const L = loc(); const main = $('#pl-main');
+  if (sub == 'solar') { if (L && !$('#pl-date').value) $('#pl-date').value = todayAt(L.tz); return loadSolar(); }
   if (!L) { rows = []; night = null; $('#pl-night').textContent = ''; $('#pl-list').innerHTML = `<div class="welcome"><h2 style="font:italic 1.5rem var(--serif);color:var(--ink)">Add your first location</h2><p>Give it a name, its latitude and longitude, and draw the horizon you actually have: trees, roofs and all. Nothing is saved anywhere until you add it.</p><button class="b" id="pl-first">Add a location</button></div>`; $('#pl-first').onclick = () => editLoc(null); $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
   const ds = $('#pl-date').value || ($('#pl-date').value = todayAt(L.tz));
   night = nightFor(L, ds, $('#pl-mode').value);
@@ -265,7 +279,7 @@ function recompute() {
     }
     o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last };
   }
-  refilter();
+  cmpCompute(); paintCmp(); refilter();
 }
 const fovSel = () => S.fovs.find(f => f.id == $('#pl-fov').value);
 function refilter() {
@@ -282,27 +296,27 @@ function refilter() {
     if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
     if (fit && fov && short) { const r = o.maj / short; if (o.maj == null) return false; if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9)) return false; if (fit == 'small' && !(r < .1)) return false; }
     if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
-    if (o.st.use < hrs) return false;
+    if (eff(o) < hrs) return false;
     if (skip && o.st.hi > 0) return false;
     return true;
   });
-  const by = { hours: (a, b) => b.st.use - a.st.use || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
+  const by = { hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
   rows.sort(by);
   if (!q) rows = rows.filter(o => o.st.max > 0);
   paintList();
 }
 function paintList() {
   const L = loc();
-  $('#pl-count').textContent = rows.length ? `${rows.length.toLocaleString()} object${rows.length == 1 ? '' : 's'} (${objs.length.toLocaleString()} in the catalogue). Usable hours are time clear of your obstructions and below the ${S.prefs.cap}° limit.` : 'No object matches. Loosen a filter, or check the dates and the window above.';
+  $('#pl-count').textContent = rows.length ? `${rows.length.toLocaleString()} object${rows.length == 1 ? '' : 's'} match your filters and search (the catalogue holds ${objs.length.toLocaleString()}). ${cmpLocs.length ? `Hours are the best of ${cmpLocs.length + 1} sites. ` : ''}Usable hours are time clear of your obstructions and below the ${S.prefs.cap}° limit.` : 'No object matches. Loosen a filter, or check the dates and the window above.';
   const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
-    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${s.use.toFixed(1)} h</em><b>${esc(o.name)}</b>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
-<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}</small></button>`;
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h</em><b>${esc(o.name)}</b>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
+<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${cmpLocs.length ? '<br>' + [[L.name, s.use, L.id], ...cmpLocs.map(C => [C.name, o.cmp[C.id] || 0, C.id])].map(([n, h, id]) => `<span class="${id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(n)} ${h.toFixed(1)} h</span>`).join(' · ') : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
-  if (!sel || !rows.includes(sel)) { if (rows[0] && !sel) pick(rows[0], true); else drawDetail(); } else drawDetail();
+  if (!sel || !rows.includes(sel)) { if (rows[0]) pick(rows[0], true); else drawDetail(); } else drawDetail();
 }
 function pick(o, quiet) { sel = o; $$('.r[data-i]').forEach(b => b.setAttribute('aria-current', rows[+b.dataset.i] == o)); tIdx = null; drawDetail(); if (!quiet && innerWidth < 1100) $('#pl-detail').scrollIntoView({ behavior: 'smooth' }); }
 
@@ -328,7 +342,8 @@ function drawDetail() {
 <div class="key"><span><i style="background:#ffd34d"></i>clear of obstructions</span><span><i style="background:#ff5a4a"></i>above the altitude limit</span><span><i style="background:#7b8296"></i>behind an obstruction</span><span><i style="background:#2a3557;border:1px dashed #6c7fb3"></i>your obstructions</span></div>
 <label class="dim" style="font-size:.8rem">Time: <b id="pl-tt" style="color:var(--ink)"></b></label><input type="range" id="pl-t" min="0" step="1">
 <canvas id="pl-alt" style="margin-top:.6rem"></canvas>
-<dl class="facts" id="pl-facts"></dl></div>`;
+<dl class="facts" id="pl-facts"></dl></div>
+<div class="card" style="margin-top:.8rem"><h3 style="margin-top:0">Through the year</h3><div class="msg">Usable hours each night, for every night of the year. Tick the sites to draw. The result is almost the same every year.</div><div class="chips" id="pl-yrchips" style="gap:.4rem .9rem"></div><canvas id="pl-yrcv" style="touch-action:pan-y"></canvas><div class="msg" id="pl-yrread">&nbsp;</div></div>`;
     $('#pl-t').oninput = e => { tIdx = +e.target.value; paintCanvases(); };
   }
   $('#pl-title').textContent = o.name; $('#pl-sub').textContent = `${TYPES[o.type] || o.type} in ${o.con}`;
@@ -343,7 +358,7 @@ function drawDetail() {
     ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
     ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet']
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-  paintCanvases();
+  paintCanvases(); paintYear();
 }
 function setup(c, h) { const w = c.clientWidth || 400, r = devicePixelRatio || 1; c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.height = h + 'px'; const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); return [x, w, h]; }
 function paintCanvases() {
@@ -505,8 +520,102 @@ function editFov() {
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }
 function fovMenu(sel2) { const v = sel2 ?? $('#pl-fov').value; $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; }
+
+// ---------- order of locations, sub-tabs, other sites, the year chart
+const sortedLocs = () => [...S.locations].sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+let sub = (() => { try { return localStorage.getItem('planner.sub') == 'solar' ? 'solar' : 'deep'; } catch { return 'deep'; } })();
+function setSub(v) {
+  sub = v; try { localStorage.setItem('planner.sub', v); } catch { }
+  $('#planner').dataset.sub = v; $$('.pl-sub').forEach(b => b.setAttribute('aria-current', b.dataset.s == v));
+  if (v == 'solar') loadSolar(); else if (objs.length) recompute();
+}
+function loadSolar() {
+  if (window.Solar) return Solar.render();
+  const sc = document.createElement('script'); sc.src = 'solar.js?v=' + VER; sc.onload = () => Solar.render(); sc.onerror = () => { $('#pl-solar').innerHTML = '<p class="msg">solar.js could not be loaded.</p>'; }; document.head.appendChild(sc);
+}
+function editOrder() {
+  const m = $('#pl-modal'); let list = sortedLocs();
+  const draw = () => {
+    m.innerHTML = `<div class="box"><h2>Arrange locations</h2><p class="msg">Put your locations in the order you want in the menus, or sort them by name.</p><div id="od-l">${list.map((l, i) => `<div style="display:flex;gap:.4rem;align-items:center;margin:.25rem 0"><button class="b" data-up="${i}" ${i ? '' : 'disabled'}>&#9650;</button><button class="b" data-dn="${i}" ${i < list.length - 1 ? '' : 'disabled'}>&#9660;</button><span>${esc(l.name)}</span></div>`).join('') || '<p class="msg">No locations yet.</p>'}</div><div class="bt"><button class="b" id="od-az">Sort A to Z</button><button class="b" id="od-save">Save</button><button class="b" id="od-x">Cancel</button></div></div>`;
+    $('#od-az').onclick = () => { list.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); draw(); };
+    $('#od-x').onclick = () => m.classList.remove('open');
+    $('#od-save').onclick = () => { const t = Date.now(); list.forEach((l, i) => { const x = S.locations.find(z => z.id == l.id); if (x && x.ord !== i) { x.ord = i; x.updated = t; } }); save(); m.classList.remove('open'); refreshAll(); };
+    $('#od-l').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +(b.dataset.up ?? b.dataset.dn), j = b.dataset.up != null ? i - 1 : i + 1; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; draw(); };
+  };
+  draw(); m.classList.add('open');
+}
+// usable hours at the other sites you ticked, for the same night and the same filters
+let cmpLocs = [];
+const eff = o => cmpLocs.length ? o.best : o.st.use;
+function winMin() { const f = $('#pl-from').value, t = $('#pl-to').value; return [f ? +f.slice(0, 2) * 60 + +f.slice(3, 5) : null, t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null]; }
+function cmpCompute() {
+  cmpLocs = (S.prefs.compare || []).map(id => S.locations.find(l => l.id == id)).filter(l => l && l.id != S.active);
+  for (const o of objs) { o.cmp = {}; o.best = o.st ? o.st.use : 0; o.bestId = S.active; }
+  if (!cmpLocs.length || !night || night.start === null) return;
+  const ds = $('#pl-date').value, mode = $('#pl-mode').value, [w0, w1] = winMin(), cap = S.prefs.cap, minA = S.prefs.minAlt;
+  for (const C of cmpLocs) {
+    const nt = nightFor(C, ds, mode); if (nt.start === null) { for (const o of objs) o.cmp[C.id] = 0; continue; }
+    const n = Math.floor((nt.end - nt.start) / STEP) + 1, cl = new Float64Array(n), sl = new Float64Array(n), win = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const t = nt.start + i * STEP, ls = lstDeg(t, C.lon) * D; cl[i] = Math.cos(ls); sl[i] = Math.sin(ls); if (w0 === null || w1 === null) win[i] = 1; else { const m = minutesOf(t, C.tz); win[i] = w0 <= w1 ? (m >= w0 && m <= w1) : (m >= w0 || m <= w1); } }
+    const sp = Math.sin(C.lat * D), cp = Math.cos(C.lat * D);
+    for (const o of objs) {
+      let use = 0;
+      for (let i = 0; i < n; i++) {
+        if (!win[i]) continue; const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
+        if (alt <= 0 || alt < minA || alt >= cap) continue;
+        const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
+        if (alt >= hzAt(C, az)) use++;
+      }
+      const h = use * STEP / 36e5; o.cmp[C.id] = h; if (h > o.best) { o.best = h; o.bestId = C.id; }
+    }
+  }
+}
+function paintCmp() {
+  const box = $('#pl-cmp'); if (!box) return; const others = sortedLocs().filter(l => l.id != S.active);
+  if (!others.length) { box.innerHTML = ''; return; }
+  const on = new Set(S.prefs.compare || []);
+  box.innerHTML = `<div class="msg" style="margin-bottom:.1rem">Also count the hours at these sites (the best one decides the order and the filters):</div><div class="chips">${others.map(l => `<button class="chip" data-c="${l.id}" aria-pressed="${on.has(l.id)}">${esc(l.name)}</button>`).join('')}</div>`;
+  box.onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; const s2 = new Set(S.prefs.compare || []); s2.has(b.dataset.c) ? s2.delete(b.dataset.c) : s2.add(b.dataset.c); S.prefs = { ...S.prefs, compare: [...s2] }; S.prefsAt = Date.now(); save(); cmpCompute(); refilter(); paintCmp(); };
+}
+// the year: usable hours on every night, one line per site
+let yearSel = null; const yearCache = new Map(), YCOL = ['#ffd34d', '#6fd0ff', '#ff8a7a', '#9dffb0', '#d6a2ff', '#ffb86b', '#8fa8ff', '#ff7ad9'];
+function yearData(o, C) {
+  const ds0 = $('#pl-date').value || todayAt(C.tz), year = +ds0.slice(0, 4), mode = $('#pl-mode').value, cap = S.prefs.cap, minA = S.prefs.minAlt, [w0, w1] = winMin();
+  const key = [o.id, C.id, C.updated, year, mode, cap, minA, w0, w1].join('|'); if (yearCache.has(key)) return yearCache.get(key);
+  const [ra, dec] = precessPoint(o.ra0, o.dec0, Date.UTC(year, 5, 30)), out = new Array(365).fill(0);
+  for (let d = 0; d < 365; d++) {
+    const nt = nightFor(C, new Date(Date.UTC(year, 0, 1 + d)).toISOString().slice(0, 10), mode); if (nt.start === null) continue;
+    let use = 0;
+    for (let t = nt.start; t <= nt.end; t += STEP) {
+      if (w0 !== null && w1 !== null) { const m = minutesOf(t, C.tz); if (!(w0 <= w1 ? (m >= w0 && m <= w1) : (m >= w0 || m <= w1))) continue; }
+      const [alt, az] = altAz(ra, dec, lstDeg(t, C.lon), C.lat); if (alt <= 0 || alt < minA || alt >= cap || alt < hzAt(C, az)) continue; use++;
+    }
+    out[d] = use * STEP / 36e5;
+  }
+  yearCache.set(key, out); return out;
+}
+function paintYear() {
+  const o = sel, cv = $('#pl-yrcv'); if (!o || !cv) return;
+  const locs = sortedLocs(); yearSel = new Set([...(yearSel || [S.active])].filter(id => locs.some(l => l.id == id))); if (!yearSel.size && S.active) yearSel.add(S.active);
+  $('#pl-yrchips').innerHTML = locs.map((l, i) => `<label class="yl"><input type="checkbox" data-yl="${l.id}" ${yearSel.has(l.id) ? 'checked' : ''}><i style="background:${YCOL[i % 8]}"></i>${esc(l.name)}</label>`).join('');
+  $('#pl-yrchips').onchange = e => { const id = e.target.dataset.yl; if (!id) return; e.target.checked ? yearSel.add(id) : yearSel.delete(id); paintYear(); };
+  const lines = locs.map((l, i) => ({ l, c: YCOL[i % 8] })).filter(z => yearSel.has(z.l.id)).map(z => ({ ...z, v: yearData(o, z.l) }));
+  const [x, w, h] = setup(cv, 230), padL = 34, padR = 8, padT = 8, padB = 20, year = +($('#pl-date').value || todayAt(loc().tz)).slice(0, 4);
+  const mx = Math.max(2, Math.ceil(Math.max(1, ...lines.flatMap(z => z.v)) / 2) * 2), X = d => padL + (w - padL - padR) * d / 364, Y = v => padT + (h - padT - padB) * (1 - v / mx);
+  x.clearRect(0, 0, w, h); x.font = '10px system-ui'; x.fillStyle = '#8a95b0'; x.strokeStyle = '#18233f';
+  for (let v = 0; v <= mx; v += mx > 12 ? 4 : 2) { x.beginPath(); x.moveTo(padL, Y(v)); x.lineTo(w - padR, Y(v)); x.stroke(); x.textAlign = 'right'; x.fillText(v + ' h', padL - 4, Y(v) + 3); }
+  x.textAlign = 'center'; for (let m = 0; m < 12; m++) { const d = Math.round((Date.UTC(year, m, 1) - Date.UTC(year, 0, 1)) / 864e5); x.beginPath(); x.moveTo(X(d), padT); x.lineTo(X(d), h - padB); x.stroke(); x.fillText(new Date(Date.UTC(year, m, 1)).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }), X(d + 15), h - 6); }
+  const dd = $('#pl-date').value ? Math.round((Date.UTC(...$('#pl-date').value.split('-').map((n, i) => i == 1 ? n - 1 : +n)) - Date.UTC(year, 0, 1)) / 864e5) : -1;
+  if (dd >= 0 && dd < 365) { x.strokeStyle = '#6c7fb3'; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(X(dd), padT); x.lineTo(X(dd), h - padB); x.stroke(); x.setLineDash([]); }
+  for (const z of lines) { x.strokeStyle = z.c; x.lineWidth = 2; x.beginPath(); z.v.forEach((v, d) => d ? x.lineTo(X(d), Y(v)) : x.moveTo(X(d), Y(v))); x.stroke(); } x.lineWidth = 1;
+  const say = d => { const dt = new Date(Date.UTC(year, 0, 1 + d)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }); $('#pl-yrread').innerHTML = `${dt}: ` + lines.map(z => `<span style="color:${z.c}">${esc(z.l.name)} ${z.v[d].toFixed(1)} h</span>`).join(' · '); };
+  const at = e => { const r = cv.getBoundingClientRect(); return clamp(Math.round((e.clientX - r.left - padL) / (r.width - padL - padR) * 364), 0, 364); };
+  cv.onpointermove = e => say(at(e)); cv.onpointerdown = e => say(at(e));
+  const best = lines.map(z => { const m2 = Math.max(...z.v); return `${esc(z.l.name)}: best ${m2.toFixed(1)} h, around ${new Date(Date.UTC(year, 0, 1 + z.v.indexOf(m2))).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}`; }).join(' · ');
+  $('#pl-yrread').textContent = best || 'Tick a site above.';
+}
 function refreshAll() {
-  $('#pl-loc').innerHTML = S.locations.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('') || '<option value="">(none yet)</option>'; $('#pl-loc').value = S.active || '';
+  $('#pl-loc').innerHTML = sortedLocs().map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('') || '<option value="">(none yet)</option>'; $('#pl-loc').value = S.active || '';
   $('#pl-edit').disabled = !loc(); fovMenu(); $('#pl-date').value = ''; sel = sel; recompute(); paintAuth();
 }
 
@@ -524,5 +633,5 @@ async function open() {
     refreshAll();
   } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
 }
-window.Planner = { open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
+window.Planner = { open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _ctx: () => ({ L: loc(), ds: $('#pl-date').value || (loc() ? todayAt(loc().tz) : ''), hzAt, S }), _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
 })();

@@ -42,9 +42,9 @@ const KIND = { G: 'bb', GPair: 'bb', GTrpl: 'bb', GGroup: 'bb', OCl: 'bb', GCl: 
 const kindOf = o => KIND[o.type] || 'bb', KIND_TXT = { bb: ['BB', 'Broadband'], nb: ['NB', 'Narrowband'], dual: ['BB+NB', 'Broadband or narrowband'] };
 // How much moonlight lands on a target: lit fraction x closeness x Moon height, averaged over the hours you could shoot it (0 = none, 1 = full Moon overhead next to it).
 const moonG = sep => .25 + .75 * Math.exp(-sep / 45);
-// Moon rule fitted to Telescopius's check marks for 7 targets over 19 nights (130 of 132 nights agree for Ha/SII and OIII, 130 for LRGB).
+// Moon rule fitted to Telescopius's check marks for 13 targets over 19 nights (about 98% of nights agree for each filter).
 // A night passes when the Moon is down while you shoot, or when it stays at least a + b x (lit fraction) degrees away. For OIII a Moon below 10 degrees is ignored.
-const MF = { ha: ['Ha/SII', 18, 38, -10], o3: ['OIII', 16, 76, 10], lrgb: ['LRGB', 29, 100, -10] };
+const MF = { ha: ['Ha/SII', 17, 38, -10], o3: ['OIII', 11, 82, 10], lrgb: ['LRGB', 35, 84, -10] };
 function moonChk(s) {
   const out = {};
   for (const [k, [, a, b, c]] of Object.entries(MF)) {
@@ -281,6 +281,7 @@ function build() {
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
+  $('#pl-fov').addEventListener('input', rememberFov);
   $('#pl-fit').addEventListener('input', () => { $('#pl-fitc').style.display = $('#pl-fit').value == 'custom' ? 'flex' : 'none'; });
   const paintW = () => { const W = { ...W0, ...(S.prefs.weights || {}) }; $$('.pl-w').forEach(i => i.value = W[i.dataset.k]); }; paintW();
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
@@ -657,7 +658,8 @@ function editFov() {
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }
-function fovMenu(sel2) { const v = sel2 ?? $('#pl-fov').value; $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; }
+function fovMenu(sel2) { const v = sel2 ?? ($('#pl-fov').value || S.prefs.fov || ''); $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; if (sel2 != null && $('#pl-fov').value != (S.prefs.fov || '')) rememberFov(); }
+function rememberFov() { S.prefs = { ...S.prefs, fov: $('#pl-fov').value }; S.prefsAt = Date.now(); save(); }
 
 // ---------- order of locations, sub-tabs, other sites, the year chart
 const sortedLocs = () => [...S.locations].sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || a.name.localeCompare(b.name, undefined, { numeric: true }));

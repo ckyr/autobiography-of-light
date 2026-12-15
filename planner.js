@@ -16,6 +16,58 @@ const S = { locations: [], fovs: [], deleted: {}, active: null, prefs: { cap: 80
 const jd = ms => ms / 864e5 + 2440587.5;
 const lstDeg = (ms, lon) => (((280.46061837 + 360.98564736629 * (jd(ms) - 2451545) + lon) % 360) + 360) % 360;
 function sunEq(ms) { const n = jd(ms) - 2451545, L = (280.460 + .9856474 * n) % 360, g = (357.528 + .9856003 * n) * D, lam = (L + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * D, e = (23.439 - 4e-7 * n) * D; return [Math.atan2(Math.cos(e) * Math.sin(lam), Math.cos(lam)) / D, Math.asin(Math.sin(e) * Math.sin(lam)) / D]; }
+// Moon: compact analytic model (about 0.3 degrees), enough for phase, height and the distance from a target.
+function moonEq(ms) {
+  const d = jd(ms) - 2451545, Lm = (218.316 + 13.176396 * d) * D, M = (134.963 + 13.064993 * d) * D, F = (93.272 + 13.229350 * d) * D, e = 23.4397 * D;
+  const l = Lm + 6.289 * D * Math.sin(M), b = 5.128 * D * Math.sin(F);
+  return { ra: Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l)), dec: Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l)), dist: 385001 - 20905 * Math.cos(M) };
+}
+function moonIllum(ms) {
+  const m = moonEq(ms), [sr, sd0] = sunEq(ms), sra = sr * D, sdec = sd0 * D, AU = 149598000;
+  const phi = Math.acos(clamp(Math.sin(sdec) * Math.sin(m.dec) + Math.cos(sdec) * Math.cos(m.dec) * Math.cos(sra - m.ra), -1, 1)), inc = Math.atan2(AU * Math.sin(phi), m.dist - AU * Math.cos(phi));
+  const ang = Math.atan2(Math.cos(sdec) * Math.sin(sra - m.ra), Math.sin(sdec) * Math.cos(m.dec) - Math.cos(sdec) * Math.sin(m.dec) * Math.cos(sra - m.ra));
+  return { frac: (1 + Math.cos(inc)) / 2, phase: .5 + .5 * inc * (ang < 0 ? -1 : 1) / Math.PI };
+}
+function phaseName(p) {
+  const n = [[.03, 'New Moon', '\u{1F311}'], [.22, 'Waxing crescent', '\u{1F312}'], [.28, 'First quarter', '\u{1F313}'], [.47, 'Waxing gibbous', '\u{1F314}'], [.53, 'Full Moon', '\u{1F315}'], [.72, 'Waning gibbous', '\u{1F316}'], [.78, 'Last quarter', '\u{1F317}'], [.97, 'Waning crescent', '\u{1F318}'], [2, 'New Moon', '\u{1F311}']];
+  return n.find(x => p < x[0]);
+}
+function moonTrack(L, nt, n) {   // the Moon's height and direction at every sample of the night
+  const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), alt = new Float32Array(n), x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const t = nt.start + i * STEP, m = moonEq(t), ls = lstDeg(t, L.lon) * D; alt[i] = Math.asin(clamp(sp * Math.sin(m.dec) + cp * Math.cos(m.dec) * Math.cos(ls - m.ra), -1, 1)) / D; x[i] = Math.cos(m.dec) * Math.cos(m.ra); y[i] = Math.cos(m.dec) * Math.sin(m.ra); z[i] = Math.sin(m.dec); }
+  return { alt, x, y, z, frac: moonIllum((nt.start + nt.end) / 2).frac };
+}
+// What kind of imaging suits a target, from its type only (the catalogue has no emission-line data).
+const KIND = { G: 'bb', GPair: 'bb', GTrpl: 'bb', GGroup: 'bb', OCl: 'bb', GCl: 'bb', RfN: 'bb', DrkN: 'bb', '*Ass': 'bb', HII: 'nb', EmN: 'nb', SNR: 'nb', PN: 'nb', 'Cl+N': 'dual', Neb: 'dual' };
+const kindOf = o => KIND[o.type] || 'bb', KIND_TXT = { bb: ['BB', 'Broadband'], nb: ['NB', 'Narrowband'], dual: ['BB+NB', 'Broadband or narrowband'] };
+// How much moonlight lands on a target: lit fraction x closeness x Moon height, averaged over the hours you could shoot it (0 = none, 1 = full Moon overhead next to it).
+const moonG = sep => .25 + .75 * Math.exp(-sep / 45);
+const MOON_LIM = { bb: [.10, .25], nb: [.35, .70] }, MOON_POOR = { bb: .4, nb: 1 };
+const rate = (I, k) => I <= MOON_LIM[k][0] ? ['good', 'mg'] : I <= MOON_LIM[k][1] ? ['fair', 'mf'] : ['poor', 'mp'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Brightness'], ['fresh', 'Not yet photographed']];
+const W0 = { time: 30, frame: 20, moon: 20, height: 10, bright: 15, fresh: 5 };
+function frameScore(r) { return r < .03 ? .05 : r < .1 ? .05 + .95 * (r - .03) / .07 : r <= .9 ? 1 : r <= 2 ? 1 - .25 * (r - .9) / 1.1 : r <= 4 ? .75 - .55 * (r - 2) / 2 : .1; }
+function sbOf(o) { return o.mag != null && o.maj ? o.mag + 2.5 * Math.log10(Math.PI / 4 * o.maj * (o.min || o.maj) * 3600) : null; }   // average surface brightness, mag per square arcsecond
+const c01 = x => Math.max(0, Math.min(1, x));
+function scoreParts(o, c) {
+  const s = o.st, P = [], W = c.W, k = kindOf(o);
+  P.push(['time', Math.min(1, eff(o) / c.ref)]);
+  if (c.short && o.maj) P.push(['frame', frameScore(o.maj / c.short)]);
+  if (s.use > 0) {
+    const m = k == 'dual' ? (1 - c01(s.mi / MOON_POOR.bb) + 1 - c01(s.mi / MOON_POOR.nb)) / 2 : 1 - c01(s.mi / MOON_POOR[k]); P.push(['moon', m]);
+    P.push(['height', c01((s.malt - 20) / 50)]);
+  }
+  const sb = sbOf(o); if (sb != null) P.push(['bright', c01((26 - sb) / 6)]);
+  P.push(['fresh', o.shots.length ? 0 : 1]);
+  let tw = 0, ts = 0; for (const x of P) { const w = W[x[0]] || 0; tw += w; ts += w * x[1]; }
+  return { parts: P, total: tw ? 100 * ts / tw : 0 };
+}
+function scoreAll() {
+  const fov = fovSel(), W = { ...W0, ...(S.prefs.weights || {}) }, c = { W, short: fov ? Math.min(fov.w, fov.h) * 60 : 0, ref: night ? Math.max(1, Math.min(8, (night.end - night.start) / 36e5)) : 8 };
+  for (const o of objs) o.score = o.st ? scoreParts(o, c).total : 0;
+  return c;
+}
 function altAz(ra, dec, lst, lat) {
   const H = (lst - ra) * D, d = dec * D, p = lat * D, cd = Math.cos(d), sa = Math.sin(p) * Math.sin(d) + Math.cos(p) * cd * Math.cos(H);
   const az = Math.atan2(-cd * Math.sin(H), Math.sin(d) * Math.cos(p) - cd * Math.sin(p) * Math.cos(H)) / D;
@@ -118,6 +170,8 @@ const CSS = `
 #planner .r{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:.5rem .3rem;color:var(--ink);font:inherit;cursor:pointer}
 #planner .r:hover,#planner .r[aria-current=true]{background:#0e1527}
 #planner .r b{font:1rem var(--serif);font-weight:400}#planner .r em{float:right;font-style:normal;color:var(--ink)}
+#planner .r .bd{font:.62rem system-ui;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:0 .3rem;vertical-align:middle;letter-spacing:.04em}
+#planner .mg{color:#8fd19e}#planner .mf{color:#ffcf70}#planner .mp{color:#ff9a8a}
 #planner .r small{display:block;color:var(--dim);font-size:.76rem;line-height:1.35}
 #planner .ok{color:#8fd19e}#planner .warn{color:#ff8a7a}#planner .dim{color:var(--dim)}
 #planner .card{background:var(--pl-card);border:1px solid var(--line);border-radius:4px;padding:.8rem}
@@ -159,7 +213,7 @@ function build() {
 <div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button></div>
 <div class="top">
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
- <label>Night of<input type="date" id="pl-date"></label>
+ <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon" style="padding-bottom:.35rem"></span>
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
  <label class="ds">Only between<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> and <input type="time" id="pl-to"></span></label>
  <div class="auth" id="pl-auth"></div>
@@ -179,7 +233,10 @@ function build() {
  <div class="row">Size (arcmin) <input type="number" id="pl-smin" step="any" placeholder="min"> to <input type="number" id="pl-smax" step="any" placeholder="max"></div>
  <h3>Frame</h3>
  <div class="row"><select id="pl-fov"></select><button class="b" id="pl-fovedit">Edit</button></div>
- <select id="pl-fit"><option value="">Any size for the frame</option><option value="fit">Fits (10% to 90% of the frame)</option><option value="mosaic">Too big: needs a mosaic</option><option value="small">Too small (under 10%)</option></select>
+ <select id="pl-fit"><option value="">Any size for the frame</option><option value="fit">Fits (10% to 90% of the frame)</option><option value="mosaic">Mosaic (90% to 200%)</option><option value="cover">Anything this telescope can do (10% to 200%)</option><option value="small">Too small (under 10%)</option><option value="big">Too big (over 200%)</option><option value="custom">Custom range...</option></select>
+ <div class="row" id="pl-fitc" style="display:none"><input type="number" id="pl-fmin" min="0" step="5" placeholder="min"> % to <input type="number" id="pl-fmax" min="0" step="5" placeholder="max"> % of the frame</div>
+ <h3>Best month</h3>
+ <div class="row"><select id="pl-month"><option value="">Any month</option>${MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('')}</select><select id="pl-mspan"><option value="0">that month only</option><option value="1">&plusmn; 1 month</option><option value="2">&plusmn; 2 months</option></select></div>
  <h3>Observing</h3>
  <select id="pl-shot"><option value="">Photographed or not</option><option value="no">Not yet photographed</option><option value="yes">Already photographed</option></select>
  <div class="row">At least <input type="number" id="pl-hours" step="0.5" min="0" placeholder="0"> usable hours</div>
@@ -187,7 +244,8 @@ function build() {
  <div class="row">Minimum altitude <input type="number" id="pl-minalt" min="0" max="60"> °</div>
  <label class="chk"><input type="checkbox" id="pl-skip"> Leave out objects that pass above the limit</label>
  <h3>Sort by</h3>
- <select id="pl-sort"><option value="hours">Most usable hours</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
+ <select id="pl-sort"><option value="score">Best overall score</option><option value="hours">Most usable hours</option><option value="moon">Least Moon impact</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
+ <details id="pl-wd" style="margin-top:.5rem"><summary style="cursor:pointer;color:var(--dim)">Score weights</summary><div class="msg" style="margin:.3rem 0">How much each factor counts in the overall score. Only the proportions matter; a factor with no data for an object is left out for that object.</div>${FACT.map(([k, n]) => `<div class="row">${n} <input type="number" class="pl-w" data-k="${k}" min="0" max="100" step="5"></div>`).join('')}<button class="b" id="pl-wreset">Default weights</button></details>
  <button class="b" id="pl-reset" style="margin-top:.6rem">Reset filters</button>
  </details>
 </div>
@@ -202,10 +260,14 @@ function build() {
   $('#pl-loc').onchange = e => { S.active = e.target.value; save(); recompute(); };
   $('#pl-fovedit').onclick = editFov;
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
-  for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
+  for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
+  $('#pl-fit').addEventListener('input', () => { $('#pl-fitc').style.display = $('#pl-fit').value == 'custom' ? 'flex' : 'none'; });
+  const paintW = () => { const W = { ...W0, ...(S.prefs.weights || {}) }; $$('.pl-w').forEach(i => i.value = W[i.dataset.k]); }; paintW();
+  $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
+  $('#pl-wreset').onclick = () => { S.prefs = { ...S.prefs, weights: { ...W0 } }; S.prefsAt = Date.now(); save(); paintW(); refilter(); };
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
-  $('#pl-reset').onclick = () => { $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = ''; $('#pl-skip').checked = false; $('#pl-sort').value = 'hours'; $$('.pl-cat,.pl-type').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-reset').onclick = () => { $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
   $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
@@ -253,10 +315,11 @@ function matchPhotos() {
 const loc = () => S.locations.find(l => l.id == S.active);
 function recompute() {
   const L = loc(); const main = $('#pl-main');
-  if (sub == 'solar') { if (L && !$('#pl-date').value) $('#pl-date').value = todayAt(L.tz); return loadSolar(); }
+  if (sub == 'solar') { if (L && !$('#pl-date').value) $('#pl-date').value = todayAt(L.tz); if (L) { const d0 = $('#pl-date').value; paintMoon(Date.UTC(+d0.slice(0, 4), +d0.slice(5, 7) - 1, +d0.slice(8, 10), 24) - L.lon / 15 * 36e5, null); } return loadSolar(); }
   if (!L) { rows = []; night = null; $('#pl-night').textContent = ''; $('#pl-list').innerHTML = `<div class="welcome"><h2 style="font:italic 1.5rem var(--serif);color:var(--ink)">Add your first location</h2><p>Give it a name, its latitude and longitude, and draw the horizon you actually have: trees, roofs and all. Nothing is saved anywhere until you add it.</p><button class="b" id="pl-first">Add a location</button></div>`; $('#pl-first').onclick = () => editLoc(null); $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
   const ds = $('#pl-date').value || ($('#pl-date').value = todayAt(L.tz));
   night = nightFor(L, ds, $('#pl-mode').value);
+  paintMoon(night.start !== null ? (night.start + night.end) / 2 : Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10), 24) - L.lon / 15 * 36e5, null);
   $('#pl-night').textContent = night.start === null ? night.note : `Dark from ${clock(night.start, L.tz)} to ${clock(night.end, L.tz)} (${((night.end - night.start) / 36e5).toFixed(1)} hours)${night.note ? '. ' + night.note : ''}`;
   if (night.start === null) { rows = []; $('#pl-list').innerHTML = ''; $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
   precess((night.start + night.end) / 2);
@@ -266,9 +329,11 @@ function recompute() {
     const t = night.start + i * STEP, ls = lstDeg(t, L.lon) * D; cl[i] = Math.cos(ls); sl[i] = Math.sin(ls);
     if (w0 === null || w1 === null) win[i] = 1; else { const m = minutesOf(t, L.tz); win[i] = w0 <= w1 ? (m >= w0 && m <= w1) : (m >= w0 || m <= w1); }
   }
-  const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt;
+  const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt, mt = moonTrack(L, night, n), mfr = mt.frac;
+  paintMoon((night.start + night.end) / 2, moonNote(mt, L));
   for (const o of objs) {
-    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1;
+    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, run = 0, best = 0, pu = -9;
+    const ox = o.cosd * o.cosra, oy = o.cosd * o.sinra;
     for (let i = 0; i < n; i++) {
       const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
       if (alt > max) max = alt;
@@ -277,9 +342,12 @@ function recompute() {
       const az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
       if (alt < hzAt(L, az)) continue;
       vis++; if (first < 0) first = i; last = i;
-      if (alt >= cap) hi++; else { use++; if (uf < 0) uf = i; ul = i; }
+      if (alt >= cap) hi++; else {
+        use++; if (uf < 0) uf = i; ul = i; altSum += alt; run = pu == i - 1 ? run + 1 : 1; pu = i; if (run > best) best = run;
+        if (mt.alt[i] <= 0) free++; else { const sep = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; mi += mfr * moonG(sep) * Math.sqrt(Math.sin(mt.alt[i] * D)); if (sep < smin) smin = sep; if (sep > smax) smax = sep; }
+      }
     }
-    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul };
+    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5 };
   }
   cmpCompute(); paintCmp(); refilter();
 }
@@ -287,8 +355,10 @@ const fovSel = () => S.fovs.find(f => f.id == $('#pl-fov').value);
 function refilter() {
   const L = loc(); if (!L || !night || night.start === null) return;
   const q = $('#pl-q').value.trim().toLowerCase().replace(/\s+/g, ' '), qn = q.replace(/[^a-z0-9]/g, ''), cats = $$('.pl-cat:checked').map(c => c.value), types = $$('.pl-type:checked').map(c => +c.value);
-  const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked;
+  const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, fmin = parseFloat($('#pl-fmin').value), fmax = parseFloat($('#pl-fmax').value), mth = $('#pl-month').value, mspan = +$('#pl-mspan').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked;
   const short = fov ? Math.min(fov.w, fov.h) * 60 : 0;   // arcmin
+  scoreAll();
+  if (mth !== '') { const k = monthKey(); if (mKey != k) { monthCalc(objs, k); mKey = k; } }
   rows = objs.filter(o => {
     if (q && !(o.search.includes(q) || (qn && [...o.keys].some(k => k.toLowerCase() == qn || (qn.length > 2 && k.toLowerCase().startsWith(qn)))))) return false;
     if (cats.length && !cats.some(c => o.cats[c])) return false;
@@ -296,25 +366,65 @@ function refilter() {
     if (!isNaN(mag) && (o.mag == null || o.mag > mag)) return false;
     if (!isNaN(smin) && (o.maj == null || o.maj < smin)) return false;
     if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
-    if (fit && fov && short) { const r = o.maj / short; if (o.maj == null) return false; if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9)) return false; if (fit == 'small' && !(r < .1)) return false; }
+    if (fit && fov && short) { if (o.maj == null) return false; const r = o.maj / short; if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9 && r <= 2)) return false; if (fit == 'cover' && !(r >= .1 && r <= 2)) return false; if (fit == 'small' && !(r < .1)) return false; if (fit == 'big' && !(r > 2)) return false; if (fit == 'custom' && ((!isNaN(fmin) && r * 100 < fmin) || (!isNaN(fmax) && r * 100 > fmax))) return false; }
+    if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
     if (eff(o) < hrs) return false;
     if (skip && o.st.hi > 0) return false;
     return true;
   });
-  const by = { hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
+  const by = { score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (a.st.use ? a.st.mi : 9) - (b.st.use ? b.st.mi : 9) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
   rows.sort(by);
   if (!q) rows = rows.filter(o => o.st.max > 0);
   paintList();
 }
+
+function paintMoon(t, note) {
+  const m = moonIllum(t), [, name, em] = phaseName(m.phase);
+  $('#pl-moon').innerHTML = `<span title="Moon at the middle of the night">${em} ${name}, ${Math.round(m.frac * 100)}% lit${note ? ' &middot; ' + note : ''}</span>`;
+}
+function moonNote(mt, L) {
+  const n = mt.alt.length, up0 = mt.alt[0] > 0; let i = 1; while (i < n && (mt.alt[i] > 0) == up0) i++;
+  if (i >= n) return up0 ? 'up all night' : 'below the horizon all night';
+  return `${up0 ? 'sets' : 'rises'} ${clock(night.start + i * STEP, L.tz)}`;
+}
+// the best month of every object: the month with the most usable hours (ties go to the higher sky), worked out with your horizon
+let mKey = '';
+function monthKey() { const L = loc(); return [L.id, L.updated, $('#pl-mode').value, S.prefs.cap, S.prefs.minAlt, $('#pl-from').value, $('#pl-to').value, ($('#pl-date').value || '').slice(0, 4)].join('|'); }
+function monthCalc(list, key) {
+  const L = loc(), year = +($('#pl-date').value || todayAt(L.tz)).slice(0, 4), mode = $('#pl-mode').value, cap = S.prefs.cap, minA = S.prefs.minAlt, [w0, w1] = winMin(), sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), hmin = Math.min(...L.horizon), hmax = Math.max(...L.horizon);
+  for (const o of list) { o.mh = new Float32Array(12); o.ma = new Float32Array(12); }
+  for (let m = 0; m < 12; m++) {
+    const nt = nightFor(L, `${year}-${String(m + 1).padStart(2, '0')}-15`, mode); if (nt.start === null) continue;
+    const n = Math.floor((nt.end - nt.start) / STEP) + 1, cl = new Float64Array(n), sl = new Float64Array(n), win = new Uint8Array(n);
+    for (let i = 0; i < n; i++) { const t = nt.start + i * STEP, ls = lstDeg(t, L.lon) * D; cl[i] = Math.cos(ls); sl[i] = Math.sin(ls); if (w0 === null || w1 === null) win[i] = 1; else { const mm = minutesOf(t, L.tz); win[i] = w0 <= w1 ? (mm >= w0 && mm <= w1) : (mm >= w0 || mm <= w1); } }
+    for (const o of list) {
+      let use = 0, sum = 0;
+      for (let i = 0; i < n; i++) {
+        if (!win[i]) continue; const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
+        if (alt <= 0 || alt < minA || alt >= cap || alt < hmin) continue;
+        if (alt < hmax) { const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360; if (alt < hzAt(L, az)) continue; }
+        use++; sum += alt;
+      }
+      o.mh[m] = use * STEP / 36e5; o.ma[m] = use ? sum / use : 0;
+    }
+  }
+  for (const o of list) { let b = -1, bv = 0.05; for (let m = 0; m < 12; m++) { const v = o.mh[m] + o.ma[m] / 1000; if (o.mh[m] >= .05 && v > bv) { bv = v; b = m; } } o.bm = b; o.mkey = key; }
+}
+const moonLine = o => {
+  const s = o.st, k = kindOf(o); if (!s.use) return '';
+  if (s.smin === null) return '<span class="mg">Moon: down while you can shoot it</span>';
+  const one = kk => { const [w, c] = rate(s.mi, kk); return `<span class="${c}">${w}</span>`; };
+  return `Moon: ${k == 'bb' ? one('bb') + ' for broadband' : k == 'nb' ? one('nb') + ' for narrowband' : one('bb') + ' for broadband, ' + one('nb') + ' for narrowband'} &middot; ${Math.round(s.smin)}&deg;${Math.round(s.smax) != Math.round(s.smin) ? ' to ' + Math.round(s.smax) + '&deg;' : ''} away${s.mfree > 0 ? ` &middot; ${s.mfree.toFixed(1)} h moon-free` : ''}`;
+};
 function paintList() {
   const L = loc();
   $('#pl-count').textContent = rows.length ? `${rows.length.toLocaleString()} object${rows.length == 1 ? '' : 's'} match your filters and search (the catalogue holds ${objs.length.toLocaleString()}). ${cmpLocs.length ? `Hours are the best of ${cmpLocs.length + 1} sites. ` : ''}Usable hours are time clear of your obstructions and below the ${S.prefs.cap}° limit.` : 'No object matches. Loosen a filter, or check the dates and the window above.';
   const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
-    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h</em><b>${esc(o.name)}</b>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
-${o.aka.length ? `<small>also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${cmpLocs.length ? '<br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') : ''}</small></button>`;
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b> <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
+${o.aka.length ? `<small>also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
@@ -357,6 +467,10 @@ function drawDetail() {
     ['Behind obstructions', runs(v => v == 1)], ['Highest point', `${Math.round(Math.max(...tr.alt))}° at ${clock(night.start + tr.alt.indexOf(Math.max(...tr.alt)) * STEP, L.tz)}`],
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic)' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
+    ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
+    (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
+    (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
+    (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}</small>`]; })(),
     (o.raw[12] || '').trim() ? ['Also known as', esc((o.raw[12] || '').split(';').filter(Boolean).join(', '))] : null,
     ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
     ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet']
@@ -636,5 +750,5 @@ async function open() {
     refreshAll();
   } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
 }
-window.Planner = { open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _ctx: () => ({ L: loc(), ds: $('#pl-date').value || (loc() ? todayAt(loc().tz) : ''), hzAt, S }), _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
+window.Planner = { open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _moon: moonIllum, _moonEq: moonEq, _ctx: () => ({ L: loc(), ds: $('#pl-date').value || (loc() ? todayAt(loc().tz) : ''), hzAt, S }), _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
 })();

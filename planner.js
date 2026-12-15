@@ -42,12 +42,29 @@ const KIND = { G: 'bb', GPair: 'bb', GTrpl: 'bb', GGroup: 'bb', OCl: 'bb', GCl: 
 const kindOf = o => KIND[o.type] || 'bb', KIND_TXT = { bb: ['BB', 'Broadband'], nb: ['NB', 'Narrowband'], dual: ['BB+NB', 'Broadband or narrowband'] };
 // How much moonlight lands on a target: lit fraction x closeness x Moon height, averaged over the hours you could shoot it (0 = none, 1 = full Moon overhead next to it).
 const moonG = sep => .25 + .75 * Math.exp(-sep / 45);
-const MOON_LIM = { bb: [.10, .25], nb: [.35, .70] }, MOON_POOR = { bb: .4, nb: 1 };
-const rate = (I, k) => I <= MOON_LIM[k][0] ? ['good', 'mg'] : I <= MOON_LIM[k][1] ? ['fair', 'mf'] : ['poor', 'mp'];
+// Moon rule fitted to Telescopius's check marks for 7 targets over 19 nights (130 of 132 nights agree for Ha/SII and OIII, 130 for LRGB).
+// A night passes when the Moon is down while you shoot, or when it stays at least a + b x (lit fraction) degrees away. For OIII a Moon below 10 degrees is ignored.
+const MF = { ha: ['Ha/SII', 18, 38, -10], o3: ['OIII', 16, 76, 10], lrgb: ['LRGB', 29, 100, -10] };
+function moonChk(s) {
+  const out = {};
+  for (const [k, [, a, b, c]] of Object.entries(MF)) {
+    if (!s.nup || s.mmalt <= c) { out[k] = { ok: true, m: 99 }; continue; }
+    const m = s.msep - (a + b * s.I); out[k] = { ok: m >= 0, m };
+  }
+  return out;
+}
+// The filter that counts for a target: broadband objects use LRGB, narrowband ones Ha/SII, and mixed ones whichever of the two does better.
+function moonMain(o) {
+  const c = moonChk(o.st), k = kindOf(o); if (k == 'bb') return ['lrgb', c.lrgb]; if (k == 'nb') return ['ha', c.ha];
+  return c.lrgb.m >= c.ha.m ? ['lrgb', c.lrgb] : ['ha', c.ha];
+}
+const moonRate = c => !c.ok ? ['poor', 'mp'] : c.m < 15 ? ['fair', 'mf'] : ['good', 'mg'];
+const moonScore = c => c.ok ? .6 + .4 * Math.min(1, c.m / 25) : Math.max(0, .4 + c.m / 60);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Brightness'], ['fresh', 'Not yet photographed']];
 const W0 = { time: 30, frame: 20, moon: 20, height: 10, bright: 15, fresh: 5 };
-function frameScore(r) { return r < .03 ? .05 : r < .1 ? .05 + .95 * (r - .03) / .07 : r <= .9 ? 1 : r <= 2 ? 1 - .25 * (r - .9) / 1.1 : r <= 4 ? .75 - .55 * (r - 2) / 2 : .1; }
+// Size in the frame: 10% to 90% scores 1. Under 10% falls quickly (5% at 3% or less). 90% to 180% loses a little (down to 0.75). Over 180% falls quickly (0.3 at 300%, 0.1 at 400%).
+function frameScore(r) { return r < .03 ? .05 : r < .1 ? .05 + .95 * (r - .03) / .07 : r <= .9 ? 1 : r <= 1.8 ? 1 - .25 * (r - .9) / .9 : r <= 3 ? .75 - .45 * (r - 1.8) / 1.2 : r <= 4 ? .3 - .2 * (r - 3) : .1; }
 function sbOf(o) { return o.mag != null && o.maj ? o.mag + 2.5 * Math.log10(Math.PI / 4 * o.maj * (o.min || o.maj) * 3600) : null; }   // average surface brightness, mag per square arcsecond
 const c01 = x => Math.max(0, Math.min(1, x));
 function scoreParts(o, c) {
@@ -55,7 +72,7 @@ function scoreParts(o, c) {
   P.push(['time', Math.min(1, eff(o) / c.ref)]);
   if (c.short && o.maj) P.push(['frame', frameScore(o.maj / c.short)]);
   if (s.use > 0) {
-    const m = k == 'dual' ? (1 - c01(s.mi / MOON_POOR.bb) + 1 - c01(s.mi / MOON_POOR.nb)) / 2 : 1 - c01(s.mi / MOON_POOR[k]); P.push(['moon', m]);
+    P.push(['moon', moonScore(moonMain(o)[1])]);
     P.push(['height', c01((s.malt - 20) / 50)]);
   }
   const sb = sbOf(o); if (sb != null) P.push(['bright', c01((26 - sb) / 6)]);
@@ -163,8 +180,10 @@ const CSS = `
 #planner button.b{cursor:pointer}#planner button.b:hover{border-color:#6c7fb3}
 #planner .top{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:flex-end;max-width:1700px;margin:0 auto 1rem}
 #planner .top label,#planner .f label{display:grid;gap:.15rem;color:var(--dim);font-size:.8rem}
-#planner .grid{display:grid;grid-template-columns:15.5rem minmax(17rem,27rem) 1fr;gap:1.2rem;max-width:1700px;margin:0 auto;align-items:start}
+#planner .grid{display:grid;grid-template-columns:minmax(0,15.5rem) minmax(17rem,27rem) 1fr;gap:1.2rem;max-width:1700px;margin:0 auto;align-items:start}
 #planner .f{display:grid;gap:.4rem;font-size:.88rem}#planner .f .row{display:flex;gap:.5rem;align-items:center;color:var(--dim)}#planner .f .row input[type=number]{width:4.6rem}
+#planner .f{min-width:0}#planner .f select,#planner .f input[type=text],#planner .f input[type=search]{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
+#planner .f .row select{flex:1 1 0;width:auto}#planner .f .row button{flex:none}#planner .f .row{flex-wrap:wrap}
 #planner .f .chk{display:flex;gap:.4rem;align-items:center;color:var(--ink);font-size:.85rem}
 #planner .list{border-top:1px solid var(--line)}
 #planner .r{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:.5rem .3rem;color:var(--ink);font:inherit;cursor:pointer}
@@ -233,10 +252,10 @@ function build() {
  <div class="row">Size (arcmin) <input type="number" id="pl-smin" step="any" placeholder="min"> to <input type="number" id="pl-smax" step="any" placeholder="max"></div>
  <h3>Frame</h3>
  <div class="row"><select id="pl-fov"></select><button class="b" id="pl-fovedit">Edit</button></div>
- <select id="pl-fit"><option value="">Any size for the frame</option><option value="fit">Fits (10% to 90% of the frame)</option><option value="mosaic">Mosaic (90% to 200%)</option><option value="cover">Anything this telescope can do (10% to 200%)</option><option value="small">Too small (under 10%)</option><option value="big">Too big (over 200%)</option><option value="custom">Custom range...</option></select>
+ <select id="pl-fit"><option value="">Any size for the frame</option><option value="fit">Fits (10 to 90%)</option><option value="mosaic">Mosaic (90 to 200%)</option><option value="cover">Fits or mosaic (10 to 200%)</option><option value="small">Too small (under 10%)</option><option value="big">Too big (over 200%)</option><option value="custom">Custom range...</option></select>
  <div class="row" id="pl-fitc" style="display:none"><input type="number" id="pl-fmin" min="0" step="5" placeholder="min"> % to <input type="number" id="pl-fmax" min="0" step="5" placeholder="max"> % of the frame</div>
  <h3>Best month</h3>
- <div class="row"><select id="pl-month"><option value="">Any month</option>${MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('')}</select><select id="pl-mspan"><option value="0">that month only</option><option value="1">&plusmn; 1 month</option><option value="2">&plusmn; 2 months</option></select></div>
+ <div class="row"><select id="pl-month"><option value="">Any month</option>${MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('')}</select><select id="pl-mspan"><option value="0">exact</option><option value="1">&plusmn;1 month</option><option value="2">&plusmn;2 months</option></select></div>
  <h3>Observing</h3>
  <select id="pl-shot"><option value="">Photographed or not</option><option value="no">Not yet photographed</option><option value="yes">Already photographed</option></select>
  <div class="row">At least <input type="number" id="pl-hours" step="0.5" min="0" placeholder="0"> usable hours</div>
@@ -332,7 +351,7 @@ function recompute() {
   const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt, mt = moonTrack(L, night, n), mfr = mt.frac;
   paintMoon((night.start + night.end) / 2, moonNote(mt, L));
   for (const o of objs) {
-    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, run = 0, best = 0, pu = -9;
+    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, nup = 0, asum = 0, ssum = 0, run = 0, best = 0, pu = -9;
     const ox = o.cosd * o.cosra, oy = o.cosd * o.sinra;
     for (let i = 0; i < n; i++) {
       const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
@@ -344,10 +363,10 @@ function recompute() {
       vis++; if (first < 0) first = i; last = i;
       if (alt >= cap) hi++; else {
         use++; if (uf < 0) uf = i; ul = i; altSum += alt; run = pu == i - 1 ? run + 1 : 1; pu = i; if (run > best) best = run;
-        if (mt.alt[i] <= 0) free++; else { const sep = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; mi += mfr * moonG(sep) * Math.sqrt(Math.sin(mt.alt[i] * D)); if (sep < smin) smin = sep; if (sep > smax) smax = sep; }
+        if (mt.alt[i] <= 0) free++; else { nup++; asum += mt.alt[i]; const sep = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; mi += mfr * moonG(sep) * Math.sqrt(Math.sin(mt.alt[i] * D)); ssum += sep; if (sep < smin) smin = sep; if (sep > smax) smax = sep; }
       }
     }
-    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5 };
+    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, nup, I: mfr, msep: nup ? ssum / nup : 0, mmalt: nup ? asum / nup : -9, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5 };
   }
   cmpCompute(); paintCmp(); refilter();
 }
@@ -373,7 +392,7 @@ function refilter() {
     if (skip && o.st.hi > 0) return false;
     return true;
   });
-  const by = { score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (a.st.use ? a.st.mi : 9) - (b.st.use ? b.st.mi : 9) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
+  const by = { score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (b.st.use ? moonMain(b)[1].m : -99) - (a.st.use ? moonMain(a)[1].m : -99) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
   rows.sort(by);
   if (!q) rows = rows.filter(o => o.st.max > 0);
   paintList();
@@ -413,9 +432,11 @@ function monthCalc(list, key) {
 }
 const moonLine = o => {
   const s = o.st, k = kindOf(o); if (!s.use) return '';
-  if (s.smin === null) return '<span class="mg">Moon: down while you can shoot it</span>';
-  const one = kk => { const [w, c] = rate(s.mi, kk); return `<span class="${c}">${w}</span>`; };
-  return `Moon: ${k == 'bb' ? one('bb') + ' for broadband' : k == 'nb' ? one('nb') + ' for narrowband' : one('bb') + ' for broadband, ' + one('nb') + ' for narrowband'} &middot; ${Math.round(s.smin)}&deg;${Math.round(s.smax) != Math.round(s.smin) ? ' to ' + Math.round(s.smax) + '&deg;' : ''} away${s.mfree > 0 ? ` &middot; ${s.mfree.toFixed(1)} h moon-free` : ''}`;
+  if (!s.nup) return '<span class="mg">Moon: down while you can shoot it</span>';
+  const c = moonChk(s), [mk, mc] = moonMain(o), [w, cl] = moonRate(mc);
+  const chips = Object.entries(MF).map(([key, v]) => `<span class="${c[key].ok ? 'mg' : 'mp'}">${v[0]} ${c[key].ok ? '\u2713' : '\u2717'}</span>`).join(' ');
+  const via = k == 'bb' ? 'broadband' : k == 'nb' ? 'narrowband' : mk == 'lrgb' ? 'broadband' : 'narrowband';
+  return `Moon: ${chips} &middot; <span class="${cl}">${w}</span> for ${via} &middot; ${Math.round(s.smin)}&deg;${Math.round(s.smax) != Math.round(s.smin) ? ' to ' + Math.round(s.smax) + '&deg;' : ''} away${s.mfree > 0 ? ` &middot; ${s.mfree.toFixed(1)} h moon-free` : ''}`;
 };
 function paintList() {
   const L = loc();

@@ -571,3 +571,7 @@ Browsers keep copies of files, which is why a refresh was needed while you teste
 - `data/objects.json` (the Planner's object list) is derived from OpenNGC by Mattia Verga (CC-BY-SA 4.0, https://github.com/mattiaverga/OpenNGC), with sizes and magnitudes.
 - The Sharpless (Sh 2) data in `tools/extra_data/` is the catalogue of HII regions by S. Sharpless (1959, Astrophysical Journal Supplement 4, 257), as distributed by the Centre de Données astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. The nicknames in `sharpless-names.csv` are added by hand.
 - `tools/catalog.json` is derived from OpenNGC by Mattia Verga (CC-BY-SA 4.0, https://github.com/mattiaverga/OpenNGC): object types and Messier and Caldwell numbers.
+
+### Planner on phones and iPad portrait
+
+Below 700 px wide (phone portrait) the Planner shows one panel at a time, chosen from a bar at the bottom: Filters, List, Target, Weather. Picking an object jumps to Target. Between 700 and 1100 px (phone landscape, iPad portrait) the list is on the left and the target on the right, each scrolling on its own, and the filters open from a Filters button as a slide-over panel. Above 1100 px (iPad landscape, desktop) nothing changes. On small screens the night settings (dark means, capture window, and so on) sit behind a "Night settings" button.

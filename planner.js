@@ -228,6 +228,32 @@ const CSS = `
 #planner .wkl{display:grid;gap:.3rem}#planner .wk{display:flex;gap:.2rem .7rem;flex-wrap:wrap;align-items:baseline;text-align:left;background:#101830;border:1px solid var(--line);border-radius:3px;color:var(--ink);font:inherit;font-size:.78rem;padding:.35rem .5rem;cursor:pointer}#planner .wk.on{border-color:#6c7fb3}#planner .wk b{min-width:3.6rem}
 #planner .imgbox{position:relative;width:100%;max-width:420px;aspect-ratio:1;background:#0a0f1d;overflow:hidden;border-radius:3px;cursor:pointer}#planner .imgbox img{width:100%;height:100%;display:block}#planner .imgbox .fr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px solid #ffd34d;box-shadow:0 0 0 1px #0008;pointer-events:none}
 @media(max-width:1100px){#planner .grid{grid-template-columns:1fr}}
+#pl-lh,#pl-tabs,#pl-fbk,#pl-fdone,#pl-tmbtn{display:none}
+@media(max-width:1099px){
+#planner{--hh:5.4rem}
+#planner #pl-q{display:none}
+#pl-lh{display:flex;gap:.4rem;position:sticky;top:0;z-index:4;background:var(--bg);padding:.2rem 0 .4rem}#pl-lh input{flex:1;min-width:0;height:2.4rem}#pl-lh .b{height:2.4rem;flex:none}
+#pl-tmbtn{display:inline-block}#planner .top .ds{display:none}#planner.tmo .top .ds{display:grid}
+#planner .grid{grid-template-columns:minmax(15rem,21rem) minmax(0,1fr);gap:.8rem}
+#planner .grid>.f{position:fixed;left:0;top:0;bottom:0;width:min(21rem,88vw);z-index:30;overflow:auto;background:#080d1a;border-right:1px solid var(--line);padding:.9rem .9rem 5rem;transform:translateX(-105%);transition:transform .2s;align-content:start}
+#planner.fo .grid>.f{transform:none}#planner.fo #pl-fbk{display:block;position:fixed;inset:0;z-index:29;background:#0009}
+#pl-fdone{display:block;position:sticky;top:0;z-index:2}
+#planner .lc,#planner .rc{position:sticky;top:var(--hh);max-height:calc(100dvh - var(--hh) - .6rem);overflow:auto;overscroll-behavior:contain}
+}
+@media(max-width:699px){
+#planner{padding:7.2rem .7rem 5.5rem!important}
+#planner .grid{display:flex;flex-direction:column;gap:.6rem}
+#planner .grid>.f{position:static;transform:none;width:auto;border:0;padding:0 0 1rem;background:none;overflow:visible;z-index:auto;transition:none}
+#planner .rc{display:contents}#planner .lc{position:static;max-height:none;overflow:visible}#pl-wx{order:-1;min-width:0;max-width:100%}#planner .wx{box-sizing:border-box;max-width:100%;overflow:hidden}
+#planner[data-tab=f] .lc,#planner[data-tab=f] #pl-wx,#planner[data-tab=f] #pl-detail,#planner[data-tab=l] .f,#planner[data-tab=l] #pl-detail,#planner[data-tab=t] .f,#planner[data-tab=t] .lc,#planner[data-tab=t] #pl-wx,#planner[data-tab=w] .f,#planner[data-tab=w] .lc,#planner[data-tab=w] #pl-detail{display:none}
+#pl-tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:25;background:#070b16f5;border-top:1px solid var(--line);padding:.25rem .3rem calc(.25rem + env(safe-area-inset-bottom,0px));gap:.2rem}
+#planner[data-sub=solar] #pl-tabs{display:none}
+#pl-tabs button{flex:1;background:none;border:0;color:var(--dim);font:inherit;font-size:.8rem;padding:.6rem 0;border-radius:4px;cursor:pointer}#pl-tabs button[aria-current=true]{color:var(--ink);background:#141c33}
+#planner .r .xa,#planner .r .xl{display:none}
+#planner .top{gap:.5rem .7rem}
+}
+@media(max-height:520px) and (min-width:700px) and (max-width:1099px){#planner{--hh:3.8rem}#planner .wx .wxs{display:none}#planner .top{margin-bottom:.4rem}}
+
 @media(max-width:760px){#planner{padding-top:7.2rem!important}}`;
 function note(t) { const e = $('#pl-toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => e.style.display = 'none', 5000); }
 
@@ -241,6 +267,7 @@ function build() {
 <div class="top">
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
  <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon"></span>
+<button class="b" id="pl-tmbtn">Night settings</button>
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
  <label class="ds" title="Only the hours inside this window count as usable, so hours, scores and the order of the list follow it">Capture window<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> to <input type="time" id="pl-to"><button class="b" id="pl-wxwin" title="Fill in the clear stretch from the weather forecast">Clear hours</button><button class="b" id="pl-wxall" title="Remove the window">Whole night</button></span></label>
  <div class="auth" id="pl-auth"></div>
@@ -251,6 +278,7 @@ function build() {
 <div class="msg" id="pl-night"></div>
 <div class="grid">
 <div class="f" id="pl-filters">
+ <button class="b" id="pl-fdone">Show results</button>
  <input type="search" id="pl-q" placeholder="Find an object: M31, NGC 7000, Pacman..." autocomplete="off" spellcheck="false">
  <details id="pl-fd" open><summary style="cursor:pointer;color:var(--dim);margin:.2rem 0">Filters</summary>
  <h3>Catalogue</h3>${CATS.map(([k, n]) => `<label class="chk"><input type="checkbox" class="pl-cat" value="${k}"> ${n}</label>`).join('')}
@@ -276,13 +304,24 @@ function build() {
  <button class="b" id="pl-reset" style="margin-top:.6rem">Reset filters</button>
  </details>
 </div>
-<div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
-<div><div id="pl-wx"></div><div id="pl-detail"></div></div>
-</div>`;
+<div class="lc"><div id="pl-lh"><input type="search" id="pl-q2" placeholder="Find an object: M31, NGC 7000..." autocomplete="off" spellcheck="false"><button class="b" id="pl-fbtn">Filters</button></div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
+<div class="rc"><div id="pl-wx"></div><div id="pl-detail"></div></div>
+</div>
+<div id="pl-fbk"></div>
+<div id="pl-tabs"><button data-t="f">Filters</button><button data-t="l" aria-current="true">List</button><button data-t="t">Target</button><button data-t="w">Weather</button></div>`;
   $('#planner').dataset.sub = sub; $$('.pl-sub').forEach(b => { b.setAttribute('aria-current', b.dataset.s == sub); b.onclick = () => setSub(b.dataset.s); });
+  $('#planner').dataset.tab = tab; setHH(); let rz; addEventListener('resize', () => { setHH(); clearTimeout(rz); rz = setTimeout(() => { if (sel && $('#pl-detail').offsetParent) { paintCanvases(); paintYear(); } paintWx(); }, 200); });
+  $$('#pl-tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
+  const compact = () => innerWidth < 700;
+  $('#pl-fbtn').onclick = () => compact() ? setTab('f') : $('#planner').classList.add('fo');
+  $('#pl-fdone').onclick = () => compact() ? setTab('l') : $('#planner').classList.remove('fo');
+  $('#pl-fbk').onclick = () => $('#planner').classList.remove('fo');
+  $('#pl-tmbtn').onclick = () => $('#planner').classList.toggle('tmo');
+  $('#pl-q2').oninput = e => { $('#pl-q').value = e.target.value; shown = 300; refilter(); };
+  $('#pl-q2').onkeydown = e => { if (e.key == 'Enter' && rows[0]) { pick(rows[0]); e.target.blur(); } };
   $('#pl-wxwin').onclick = () => wxUseClear(); $('#pl-wxall').onclick = () => setCapture('', '');
   $('#pl-order').onclick = editOrder; $('#pl-hide').onclick = e => { e.preventDefault(); window.cosmosHidePlanner && cosmosHidePlanner(); };
-  $('#pl-fd').open = innerWidth > 1100;
+  $('#pl-fd').open = true;
   const prefs = S.prefs; $('#pl-cap').value = prefs.cap; $('#pl-minalt').value = prefs.minAlt; $('#pl-mode').value = prefs.mode;
   $('#pl-edit').onclick = () => editLoc(S.locations.find(l => l.id == S.active)); $('#pl-new').onclick = () => editLoc(null);
   $('#pl-loc').onchange = e => { S.active = e.target.value; save(); recompute(); };
@@ -296,7 +335,7 @@ function build() {
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
   $('#pl-wreset').onclick = () => { S.prefs = { ...S.prefs, weights: { ...W0 } }; S.prefsAt = Date.now(); save(); paintW(); refilter(); };
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
-  $('#pl-reset').onclick = () => { $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
   $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
@@ -384,6 +423,7 @@ function recompute() {
 const fovSel = () => S.fovs.find(f => f.id == $('#pl-fov').value);
 function refilter() {
   const L = loc(); if (!L || !night || night.start === null) return;
+  if ($('#pl-q2') && document.activeElement != $('#pl-q2')) $('#pl-q2').value = $('#pl-q').value;
   const q = $('#pl-q').value.trim().toLowerCase().replace(/\s+/g, ' '), qn = q.replace(/[^a-z0-9]/g, ''), cats = $$('.pl-cat:checked').map(c => c.value), types = $$('.pl-type:checked').map(c => +c.value);
   const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, fmin = parseFloat($('#pl-fmin').value), fmax = parseFloat($('#pl-fmax').value), mth = $('#pl-month').value, mspan = +$('#pl-mspan').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked;
   const short = fov ? Math.min(fov.w, fov.h) * 60 : 0;   // arcmin
@@ -456,13 +496,13 @@ function paintList() {
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
     return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b> <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
-${o.aka.length ? `<small>also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') : ''}</small></button>`;
+${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
   if (!sel || !rows.includes(sel)) { if (rows[0]) pick(rows[0], true); else drawDetail(); } else drawDetail();
 }
-function pick(o, quiet) { sel = o; $$('.r[data-i]').forEach(b => b.setAttribute('aria-current', rows[+b.dataset.i] == o)); tIdx = null; drawDetail(); if (!quiet && innerWidth < 1100) $('#pl-detail').scrollIntoView({ behavior: 'smooth' }); }
+function pick(o, quiet) { sel = o; $$('.r[data-i]').forEach(b => b.setAttribute('aria-current', rows[+b.dataset.i] == o)); tIdx = null; drawDetail(); if (!quiet) { if (innerWidth < 700) setTab('t'); else if (innerWidth < 1100) { const rc = $('#planner .rc'); if (rc) rc.scrollTop = 0; } } }
 
 // ---------- one object: sky dome, altitude chart, facts
 let tIdx = null, track = null;
@@ -513,7 +553,7 @@ function drawDetail() {
 }
 function setup(c, h) { const w = c.clientWidth || 400, r = devicePixelRatio || 1; c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.height = h + 'px'; const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); return [x, w, h]; }
 function paintCanvases() {
-  const L = loc(), o = sel; if (!L || !o || !track || !$('#pl-dome')) return; const tr = track, t = night.start + tIdx * STEP; $('#pl-tt').textContent = clock(t, L.tz) + ` (${Math.round(tr.alt[tIdx])}° up, ${tr.st[tIdx] == 1 ? 'behind an obstruction' : tr.st[tIdx] == 0 ? 'below the horizon' : tr.st[tIdx] == 3 ? 'above the limit' : 'clear'})`;
+  const L = loc(), o = sel; if (!L || !o || !track || !$('#pl-dome') || !$('#pl-dome').offsetParent) return; const tr = track, t = night.start + tIdx * STEP; $('#pl-tt').textContent = clock(t, L.tz) + ` (${Math.round(tr.alt[tIdx])}° up, ${tr.st[tIdx] == 1 ? 'behind an obstruction' : tr.st[tIdx] == 0 ? 'below the horizon' : tr.st[tIdx] == 3 ? 'above the limit' : 'clear'})`;
   // sky dome: zenith in the middle, north up, east on the left (as you see it looking up)
   const size = Math.min($('#pl-dome').parentElement.clientWidth - 24, 560), cv = $('#pl-dome'); cv.style.maxWidth = size + 'px'; const [x, w, h] = setup(cv, size), cx = w / 2, cy = h / 2, R = Math.min(cx, cy) - 18, cap = S.prefs.cap;
   const P = (alt, az) => { const r = R * (90 - alt) / 90; return [cx - r * Math.sin(az * D), cy - r * Math.cos(az * D)]; };
@@ -796,6 +836,17 @@ function paintImg(o) {
   if (!$('#pl-imgnote').textContent) $('#pl-imgnote').innerHTML = `${fovTxt} wide, north up.${fr ? ' Yellow rectangle: your frame (click to turn it).' : ' Pick a frame in the filters to see it drawn here.'} DSS2 colour, CDS Strasbourg (credit: STScI/DSS, ESO, CDS).`;
 }
 
+
+// Small screens: below 700 px the Planner shows one panel at a time with a tab bar; from 700 to 1100 px the filters become a drawer and the list and the target sit side by side.
+let tab = 'l';
+function setHH() { const h = document.querySelector('header'); $('#planner').style.setProperty('--hh', (h ? h.offsetHeight + 8 : 88) + 'px'); }
+function setTab(t) {
+  tab = t; const pl = $('#planner'); pl.dataset.tab = t; $$('#pl-tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.t == t));
+  const want = t == 'w'; if (innerWidth < 700 && wxOpen != want) { wxOpen = want; paintWx(); }
+  if (t == 't' && sel) { paintCanvases(); paintYear(); }
+  if (innerWidth < 700) { const g = $('#pl-main .grid'); pl.scrollTo({ top: g && t != 'w' ? Math.max(0, g.offsetTop - parseFloat(getComputedStyle(pl).getPropertyValue('--hh') || 80)) : 0 }); }
+}
+
 // ---------- order of locations, sub-tabs, other sites, the year chart
 const sortedLocs = () => [...S.locations].sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 let sub = (() => { try { return localStorage.getItem('planner.sub') == 'solar' ? 'solar' : 'deep'; } catch { return 'deep'; } })();
@@ -870,6 +921,7 @@ function yearData(o, C) {
   yearCache.set(key, out); return out;
 }
 function paintYear() {
+  if ($('#pl-yrcv') && !$('#pl-yrcv').offsetParent) return;
   const o = sel, cv = $('#pl-yrcv'); if (!o || !cv) return;
   const locs = sortedLocs(); yearSel = new Set([...(yearSel || [S.active])].filter(id => locs.some(l => l.id == id))); if (!yearSel.size && S.active) yearSel.add(S.active);
   $('#pl-yrchips').innerHTML = locs.map((l, i) => `<label class="yl"><input type="checkbox" data-yl="${l.id}" ${yearSel.has(l.id) ? 'checked' : ''}><i style="background:${YCOL[i % 8]}"></i>${esc(l.name)}</label>`).join('');

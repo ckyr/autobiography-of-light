@@ -78,7 +78,8 @@ function scoreParts(o, c) {
   const sb = sbOf(o); if (sb != null) P.push(['bright', c01((26 - sb) / 6)]);
   P.push(['fresh', o.shots.length ? 0 : 1]);
   let tw = 0, ts = 0; for (const x of P) { const w = W[x[0]] || 0; tw += w; ts += w * x[1]; }
-  return { parts: P, total: tw ? 100 * ts / tw : 0 };
+  const gate = .15 + .85 * Math.min(1, eff(o) / 1.5);   // an object you can hardly shoot cannot score well, whatever else is good about it
+  return { parts: P, total: (tw ? 100 * ts / tw : 0) * gate, gate };
 }
 function scoreAll() {
   const fov = fovSel(), W = { ...W0, ...(S.prefs.weights || {}) }, c = { W, short: fov ? Math.min(fov.w, fov.h) * 60 : 0, ref: night ? Math.max(1, Math.min(8, (night.end - night.start) / 36e5)) : 8 };
@@ -219,6 +220,12 @@ const CSS = `
 #planner .chip[aria-pressed=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
 #planner .bs{color:var(--ink);font-weight:600}
 #planner .yl{display:flex;gap:.35rem;align-items:center;color:var(--ink);font-size:.82rem}#planner .yl i{width:.8rem;height:.25rem;border-radius:2px;display:inline-block}
+#planner .wx{margin-bottom:.8rem;padding:.6rem .7rem}#planner .wxh{display:flex;gap:.4rem;align-items:center;width:100%;background:none;border:0;color:var(--ink);font:inherit;font-size:.9rem;cursor:pointer;padding:0;text-align:left;flex-wrap:wrap}
+#planner .wxs{display:flex;gap:2px;margin-top:.45rem}#planner .wxs i{flex:1;height:.7rem;border-radius:2px;background:#1a2340}
+#planner .wxt{overflow-x:auto;margin-top:.6rem}#planner .wxt table{border-collapse:separate;border-spacing:2px;font-size:.72rem;width:100%}#planner .wxt th{text-align:left;font-weight:400;color:var(--dim);white-space:nowrap;padding-right:.5rem}#planner .wxt td{text-align:center;min-width:1.5rem;padding:.12rem .1rem;border-radius:2px;background:#131b33}
+#planner .wxb{display:flex;gap:.4rem .8rem;align-items:center;flex-wrap:wrap;margin-top:.6rem;font-size:.8rem}#planner .wxb label{display:flex;gap:.3rem;align-items:center;color:var(--dim)}
+#planner .wkl{display:grid;gap:.3rem}#planner .wk{display:flex;gap:.2rem .7rem;flex-wrap:wrap;align-items:baseline;text-align:left;background:#101830;border:1px solid var(--line);border-radius:3px;color:var(--ink);font:inherit;font-size:.78rem;padding:.35rem .5rem;cursor:pointer}#planner .wk.on{border-color:#6c7fb3}#planner .wk b{min-width:3.6rem}
+#planner .imgbox{position:relative;width:100%;max-width:420px;aspect-ratio:1;background:#0a0f1d;overflow:hidden;border-radius:3px;cursor:pointer}#planner .imgbox img{width:100%;height:100%;display:block}#planner .imgbox .fr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px solid #ffd34d;box-shadow:0 0 0 1px #0008;pointer-events:none}
 @media(max-width:1100px){#planner .grid{grid-template-columns:1fr}}
 @media(max-width:760px){#planner{padding-top:7.2rem!important}}`;
 function note(t) { const e = $('#pl-toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => e.style.display = 'none', 5000); }
@@ -234,11 +241,11 @@ function build() {
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
  <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon" style="padding-bottom:.35rem"></span>
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
- <label class="ds">Only between<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> and <input type="time" id="pl-to"></span></label>
+ <label class="ds" title="Only the hours inside this window count as usable, so hours, scores and the order of the list follow it">Capture window<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> to <input type="time" id="pl-to"><button class="b" id="pl-wxwin" title="Fill in the clear stretch from the weather forecast">Clear hours</button><button class="b" id="pl-wxall" title="Remove the window">Whole night</button></span></label>
  <div class="auth" id="pl-auth"></div>
 </div>
 <div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>
-<p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;
+<p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Weather forecast: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a> (CC BY 4.0), loaded by your browser with your location rounded to 0.01&deg;. Sky pictures: DSS2 colour from CDS Strasbourg via hips2fits (credit: STScI/DSS, ESO, CDS). Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;
   $('#pl-main').innerHTML = `
 <div class="msg" id="pl-night"></div>
 <div class="grid">
@@ -269,9 +276,10 @@ function build() {
  </details>
 </div>
 <div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
-<div id="pl-detail"></div>
+<div><div id="pl-wx"></div><div id="pl-detail"></div></div>
 </div>`;
   $('#planner').dataset.sub = sub; $$('.pl-sub').forEach(b => { b.setAttribute('aria-current', b.dataset.s == sub); b.onclick = () => setSub(b.dataset.s); });
+  $('#pl-wxwin').onclick = () => wxUseClear(); $('#pl-wxall').onclick = () => setCapture('', '');
   $('#pl-order').onclick = editOrder; $('#pl-hide').onclick = e => { e.preventDefault(); window.cosmosHidePlanner && cosmosHidePlanner(); };
   $('#pl-fd').open = innerWidth > 1100;
   const prefs = S.prefs; $('#pl-cap').value = prefs.cap; $('#pl-minalt').value = prefs.minAlt; $('#pl-mode').value = prefs.mode;
@@ -281,7 +289,7 @@ function build() {
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
-  $('#pl-fov').addEventListener('input', rememberFov);
+  $('#pl-fov').addEventListener('input', () => { rememberFov(); if (sel) paintImg(sel); });
   $('#pl-fit').addEventListener('input', () => { $('#pl-fitc').style.display = $('#pl-fit').value == 'custom' ? 'flex' : 'none'; });
   const paintW = () => { const W = { ...W0, ...(S.prefs.weights || {}) }; $$('.pl-w').forEach(i => i.value = W[i.dataset.k]); }; paintW();
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
@@ -339,6 +347,7 @@ function recompute() {
   if (!L) { rows = []; night = null; $('#pl-night').textContent = ''; $('#pl-list').innerHTML = `<div class="welcome"><h2 style="font:italic 1.5rem var(--serif);color:var(--ink)">Add your first location</h2><p>Give it a name, its latitude and longitude, and draw the horizon you actually have: trees, roofs and all. Nothing is saved anywhere until you add it.</p><button class="b" id="pl-first">Add a location</button></div>`; $('#pl-first').onclick = () => editLoc(null); $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
   const ds = $('#pl-date').value || ($('#pl-date').value = todayAt(L.tz));
   night = nightFor(L, ds, $('#pl-mode').value);
+  paintWx();
   paintMoon(night.start !== null ? (night.start + night.end) / 2 : Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10), 24) - L.lon / 15 * 36e5, null);
   $('#pl-night').textContent = night.start === null ? night.note : `Dark from ${clock(night.start, L.tz)} to ${clock(night.end, L.tz)} (${((night.end - night.start) / 36e5).toFixed(1)} hours)${night.note ? '. ' + night.note : ''}`;
   if (night.start === null) { rows = []; $('#pl-list').innerHTML = ''; $('#pl-count').textContent = ''; $('#pl-detail').innerHTML = ''; return; }
@@ -477,9 +486,11 @@ function drawDetail() {
 <label class="dim" style="font-size:.8rem">Time: <b id="pl-tt" style="color:var(--ink)"></b></label><input type="range" id="pl-t" min="0" step="1">
 <canvas id="pl-alt" style="margin-top:.6rem"></canvas>
 <dl class="facts" id="pl-facts"></dl></div>
+<div class="card" style="margin-top:.8rem"><h3 style="margin-top:0">Sky survey picture</h3><div class="imgbox" id="pl-imgbox" title="Click to turn the frame 90 degrees"></div><div class="msg" id="pl-imgnote"></div></div>
 <div class="card" style="margin-top:.8rem"><h3 style="margin-top:0">Through the year</h3><div class="msg">Usable hours each night, for every night of the year. Tick the sites to draw. The result is almost the same every year.</div><div class="chips" id="pl-yrchips" style="gap:.4rem .9rem"></div><canvas id="pl-yrcv" style="touch-action:pan-y"></canvas><div class="msg" id="pl-yrread">&nbsp;</div></div>`;
     $('#pl-t').oninput = e => { tIdx = +e.target.value; paintCanvases(); };
   }
+  paintImg(o);
   $('#pl-title').textContent = o.name; $('#pl-sub').textContent = `${TYPES[o.type] || o.type} in ${o.con}`;
   const sl = $('#pl-t'); sl.max = tr.n - 1; sl.value = tIdx;
   const runs = (pred) => { const r = []; let a = -1; for (let i = 0; i <= tr.n; i++) { const ok = i < tr.n && pred(tr.st[i]); if (ok && a < 0) a = i; if (!ok && a >= 0) { r.push(`${clock(night.start + a * STEP, L.tz)} to ${clock(night.start + (i - 1) * STEP, L.tz)}`); a = -1; } } return r.join(', ') || 'none'; };
@@ -492,7 +503,7 @@ function drawDetail() {
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
     (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
     (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
-    (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}</small>`]; })(),
+    (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}${r.gate < .995 ? ` &middot; few usable hours: score x${r.gate.toFixed(2)}` : ''}</small>`]; })(),
     (o.raw[12] || '').trim() ? ['Also known as', esc((o.raw[12] || '').split(';').filter(Boolean).join(', '))] : null,
     ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
     ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet']
@@ -660,6 +671,129 @@ function editFov() {
 }
 function fovMenu(sel2) { const v = sel2 ?? ($('#pl-fov').value || S.prefs.fov || ''); $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; if (sel2 != null && $('#pl-fov').value != (S.prefs.fov || '')) rememberFov(); }
 function rememberFov() { S.prefs = { ...S.prefs, fov: $('#pl-fov').value }; S.prefsAt = Date.now(); save(); }
+
+
+// ---------- weather (Open-Meteo, fetched by your browser) and the capture window
+const WX_VARS = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,dew_point_2m,relative_humidity_2m,wind_gusts_10m,precipitation_probability,visibility';
+const WX_MODELS = [['best_match', 'Best match (Open-Meteo)'], ['ecmwf_ifs025', 'ECMWF IFS'], ['icon_seamless', 'DWD ICON']];
+const CLEAR = 30;   // an hour counts as clear when the total cloud cover is at or below this (%)
+let wx = null, wxOpen = false, wxP = null;
+const wxKey = () => { const L = loc(); return L ? `${L.lat.toFixed(2)},${L.lon.toFixed(2)},${S.prefs.wxModel || 'best_match'}` : ''; };
+const wxUnits = () => S.prefs.units || (/^America\//.test(loc()?.tz || '') ? 'imperial' : 'metric');
+function wxStore(key, h) {
+  const t = h.time.map(x => Date.parse(x + ':00Z'));
+  wx = { key, at: Date.now(), t, h };
+  try { localStorage.setItem('planner.wx', JSON.stringify(wx)); } catch { }
+}
+async function wxLoad(force) {
+  const L = loc(); if (!L) return; const key = wxKey();
+  if (!force && wx && wx.key == key && !wx.err && Date.now() - wx.at < 18e5) return;
+  if (!force) { try { const c = JSON.parse(localStorage.getItem('planner.wx') || 'null'); if (c && c.key == key && Date.now() - c.at < 18e5) { wx = c; return; } } catch { } }
+  const m = S.prefs.wxModel || 'best_match';
+  // only the coordinates rounded to 0.01 degree (about 1 km) are sent; nothing is stored on the site
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${L.lat.toFixed(2)}&longitude=${L.lon.toFixed(2)}&hourly=${WX_VARS}&forecast_days=8&timezone=UTC${m != 'best_match' ? '&models=' + m : ''}`;
+  try {
+    const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json();
+    if (!j.hourly || !j.hourly.time) throw new Error('no data'); wxStore(key, j.hourly);
+  } catch (e) { wx = { key, at: Date.now(), err: String(e.message || e) }; }
+}
+// the hourly forecast entries that fall inside a night
+function wxIdx(a, b) { const r = []; if (!wx || wx.err) return r; for (let i = 0; i < wx.t.length; i++) if (wx.t[i] > a - 18e5 && wx.t[i] <= b) r.push(i); return r; }
+const wxV = (i, k) => { const v = wx.h[k] && wx.h[k][i]; return v == null ? null : v; };
+function wxStats(a, b) {
+  const idx = wxIdx(a, b); if (idx.length < 3) return null;
+  let sum = 0, n = 0, clear = 0, rain = 0, run = 0, best = null, cur = null;
+  for (const i of idx) {
+    const c = wxV(i, 'cloud_cover'); if (c == null) continue; sum += c; n++; rain = Math.max(rain, wxV(i, 'precipitation_probability') || 0);
+    if (c <= CLEAR) { clear++; if (cur && cur.last == i - 1) { cur.last = i; } else cur = { first: i, last: i }; if (!best || cur.last - cur.first > best.last - best.first) best = { ...cur }; } else cur = null;
+  }
+  if (!n) return null;
+  const avg = sum / n, word = avg <= 10 ? 'Clear' : avg <= 30 ? 'Mostly clear' : avg <= 55 ? 'Patchy' : avg <= 80 ? 'Mostly cloudy' : 'Clouded out';
+  return { idx, avg, clear, rain, word, run: best ? { from: wx.t[best.first], to: wx.t[best.last], hours: best.last - best.first + 1 } : null, cls: avg <= 30 ? 'mg' : avg <= 55 ? 'mf' : 'mp' };
+}
+const hh = (ms, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
+const hour24 = (ms, tz) => hh(ms, tz).slice(0, 2);
+const wxCell = (v, bg, txt) => `<td style="${bg ? 'background:' + bg + ';' : ''}${txt ? 'color:' + txt : ''}">${v == null ? '' : v}</td>`;
+const cloudBg = v => v == null ? '' : `rgba(176,190,214,${(.1 + .85 * v / 100).toFixed(2)})`;
+const cloudTx = v => v != null && v > 55 ? '#10162a' : '';
+function moonAltAt(L, t) { const m = moonEq(t), ls = lstDeg(t, L.lon) * D; return Math.asin(clamp(Math.sin(L.lat * D) * Math.sin(m.dec) + Math.cos(L.lat * D) * Math.cos(m.dec) * Math.cos(ls - m.ra), -1, 1)) / D; }
+function weekRows(L) {
+  const mode = $('#pl-mode').value, today = todayAt(L.tz), [y, m, d] = today.split('-').map(Number), sel = $('#pl-date').value, out = [];
+  for (let i = 0; i < 7; i++) {
+    const dt = new Date(Date.UTC(y, m - 1, d + i)), ds = dt.toISOString().slice(0, 10), nt = nightFor(L, ds, mode);
+    const lab = i == 0 ? 'Tonight' : dt.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+    if (nt.start === null) { out.push(`<button class="wk" data-d="${ds}"><b>${lab}</b><span class="dim">no dark window</span></button>`); continue; }
+    const s = wxStats(nt.start, nt.end); let mf = 0, n = 0; for (let t = nt.start; t <= nt.end; t += 36e5) { n++; if (moonAltAt(L, t) <= 0) mf++; }
+    const ill = Math.round(moonIllum((nt.start + nt.end) / 2).frac * 100);
+    out.push(`<button class="wk${ds == sel ? ' on' : ''}" data-d="${ds}"><b>${lab}</b>${s ? `<span class="${s.cls}">${s.word}</span><span>${Math.round(s.avg)}% cloud &middot; ${s.clear} h clear${s.rain >= 50 ? ' &middot; rain likely' : ''}</span>` : '<span class="dim">no forecast yet</span>'}<span class="dim">Moon ${ill}% &middot; ${mf} h moon-free</span></button>`);
+  }
+  return out.join('');
+}
+function paintWx() {
+  const host = $('#pl-wx'); if (!host) return; const L = loc();
+  if (!L || !night || night.start === null) { host.innerHTML = ''; return; }
+  if (wx && wx.err && Date.now() - wx.at > 3e5) wx = null;
+  if (!wx || wx.key != wxKey()) { host.innerHTML = '<div class="card wx"><span class="msg">Loading the weather forecast...</span></div>'; (wxP ||= wxLoad().finally(() => { wxP = null; })).then(paintWx); return; }
+  if (wx.err) { host.innerHTML = `<div class="card wx"><span class="msg">The weather forecast could not be loaded (${esc(wx.err)}). <a href="#" id="pl-wxretry" style="color:inherit">Try again</a></span></div>`; $('#pl-wxretry').onclick = e => { e.preventDefault(); wx = null; paintWx(); }; return; }
+  const st = wxStats(night.start, night.end), imp = wxUnits() == 'imperial', tz = L.tz;
+  if (!st) { host.innerHTML = '<div class="card wx"><span class="msg">No forecast for this night yet. Forecasts cover about the next 8 days.</span></div>'; return; }
+  const strip = st.idx.map(i => { const c = wxV(i, 'cloud_cover'); return `<i title="${hour24(wx.t[i], tz)}:00, ${c == null ? '?' : Math.round(c)}% cloud" style="background:${cloudBg(c)}"></i>`; }).join('');
+  const run = st.run ? `clear ${clock(st.run.from, tz)} to ${clock(st.run.to + 36e5, tz)}` : 'no clear stretch';
+  let more = '';
+  if (wxOpen) {
+    const T = v => v == null ? null : Math.round(imp ? v * 9 / 5 + 32 : v), G = v => v == null ? null : Math.round(imp ? v / 1.609 : v), V = v => v == null ? null : (imp ? v / 1609.34 : v / 1000).toFixed(0);
+    const row = (name, f) => `<tr><th>${name}</th>${st.idx.map(f).join('')}</tr>`, cl = k => i => { const v = wxV(i, k); return wxCell(v == null ? '' : Math.round(v), cloudBg(v), cloudTx(v)); };
+    more = `<div class="wxt"><table><tr><th></th>${st.idx.map(i => `<td class="dim">${hour24(wx.t[i], tz)}</td>`).join('')}</tr>
+${row('High cloud %', cl('cloud_cover_high'))}${row('Mid cloud %', cl('cloud_cover_mid'))}${row('Low cloud %', cl('cloud_cover_low'))}${row('Total cloud %', cl('cloud_cover'))}
+${row('Temp ' + (imp ? '&deg;F' : '&deg;C'), i => wxCell(T(wxV(i, 'temperature_2m'))))}
+${row('Dew gap ' + (imp ? '&deg;F' : '&deg;C'), i => { const t = wxV(i, 'temperature_2m'), d = wxV(i, 'dew_point_2m'); if (t == null || d == null) return wxCell(''); const g = t - d; return wxCell(imp ? Math.round(g * 9 / 5) : Math.round(g), g < 2.5 ? '#8a2b22' : g < 5 ? '#6b4a22' : '', ''); })}
+${row('Humidity %', i => wxCell(Math.round(wxV(i, 'relative_humidity_2m') ?? NaN) || ''))}
+${row('Visibility ' + (imp ? 'mi' : 'km'), i => wxCell(V(wxV(i, 'visibility'))))}
+${row('Gusts ' + (imp ? 'mph' : 'km/h'), i => { const g = wxV(i, 'wind_gusts_10m'); return wxCell(G(g), g == null ? '' : g > 45 ? '#8a2b22' : g > 30 ? '#6b4a22' : ''); })}
+${row('Rain chance %', i => { const r = wxV(i, 'precipitation_probability'); return wxCell(r == null ? '' : Math.round(r), r == null ? '' : `rgba(70,120,210,${(.1 + .8 * r / 100).toFixed(2)})`); })}
+</table></div>
+<div class="wxb"><button class="b" id="pl-wxuse">Use the clear hours as my capture window</button><button class="b" id="pl-wxall2">Whole night</button>
+<label>Model <select id="pl-wxmodel">${WX_MODELS.map(([k, n]) => `<option value="${k}"${(S.prefs.wxModel || 'best_match') == k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+<label>Units <select id="pl-wxunits"><option value="metric"${imp ? '' : ' selected'}>Metric</option><option value="imperial"${imp ? ' selected' : ''}>Imperial</option></select></label></div>
+<div class="msg" style="margin:.3rem 0">Clear means total cloud at or below ${CLEAR}%. Dew gap is the temperature minus the dew point: red means dew is likely on the optics. Forecast by <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>, updated about every 30 minutes.</div>
+<h3 style="margin:.5rem 0 .3rem">The week ahead</h3><div class="wkl">${weekRows(L)}</div>`;
+  }
+  host.innerHTML = `<div class="card wx"><button class="wxh" id="pl-wxt" aria-expanded="${wxOpen}"><span class="${st.cls}"><b>${st.word}</b></span> &middot; ${Math.round(st.avg)}% cloud &middot; ${run}${st.rain >= 50 ? ' &middot; rain likely' : ''}<span class="dim" style="margin-left:auto">${wxOpen ? 'Less' : 'More'} &#9662;</span></button><div class="wxs">${strip}</div>${more}</div>`;
+  $('#pl-wxt').onclick = () => { wxOpen = !wxOpen; paintWx(); };
+  if (wxOpen) {
+    $('#pl-wxuse').onclick = () => wxUseClear();
+    $('#pl-wxall2').onclick = () => setCapture('', '');
+    $('#pl-wxmodel').onchange = e => { S.prefs = { ...S.prefs, wxModel: e.target.value }; S.prefsAt = Date.now(); save(); wx = null; paintWx(); };
+    $('#pl-wxunits').onchange = e => { S.prefs = { ...S.prefs, units: e.target.value }; S.prefsAt = Date.now(); save(); paintWx(); };
+    $$('.wk').forEach(b => b.onclick = () => { $('#pl-date').value = b.dataset.d; $('#pl-date').oninput(); });
+  }
+}
+function setCapture(a, b) { $('#pl-from').value = a; $('#pl-to').value = b; $('#pl-from').oninput(); }
+function wxUseClear() {
+  const L = loc(); if (!L || !night || night.start === null) return; if (!wx || wx.err) { note('The forecast is not loaded yet.'); return; }
+  const st = wxStats(night.start, night.end);
+  if (!st || !st.run) { note('No clear stretch in the forecast for this night.'); return; }
+  setCapture(hh(Math.max(night.start, st.run.from - 18e5), L.tz), hh(Math.min(night.end, st.run.to + 18e5), L.tz));
+  note(`Capture window set to the clear stretch (${st.run.hours} h). Use "Whole night" to undo.`);
+}
+
+
+// A small picture of the target from the DSS2 colour survey (CDS hips2fits), with your frame drawn on it. Loaded only for the object you select.
+let imgPortrait = false;
+function paintImg(o) {
+  const box = $('#pl-imgbox'); if (!box) return; const fr = fovSel(), obj = Math.max(o.maj || 6, 3) / 60;
+  const fov = Math.min(15, Math.max(.25, obj * 1.8, fr ? Math.min(Math.max(fr.w, fr.h) * 1.15, obj * 10) : 0));
+  const url = `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width=360&height=360&fov=${fov.toFixed(3)}&projection=TAN&coordsys=icrs&rotation_angle=0&ra=${o.ra0.toFixed(4)}&dec=${o.dec0.toFixed(4)}&format=jpg`;
+  if (box.dataset.u != url) {
+    box.dataset.u = url; box.innerHTML = ''; $('#pl-imgnote').textContent = '';
+    const im = new Image(); im.alt = o.name; im.referrerPolicy = 'no-referrer'; im.onerror = () => { if (box.dataset.u == url) { box.innerHTML = ''; $('#pl-imgnote').textContent = 'The picture could not be loaded.'; } }; im.src = url; box.appendChild(im);
+  }
+  box.querySelectorAll('.fr').forEach(e => e.remove());
+  if (fr) { const w = imgPortrait ? fr.h : fr.w, h = imgPortrait ? fr.w : fr.h, d = document.createElement('div'); d.className = 'fr'; d.style.width = (w / fov * 100) + '%'; d.style.height = (h / fov * 100) + '%'; d.title = `${esc(fr.name)}: ${w}° × ${h}°`; box.appendChild(d); }
+  box.onclick = () => { imgPortrait = !imgPortrait; paintImg(o); };
+  const fovTxt = fov < 1 ? `${(fov * 60).toFixed(0)}′` : `${fov.toFixed(1)}°`;
+  if (!$('#pl-imgnote').textContent) $('#pl-imgnote').innerHTML = `${fovTxt} wide, north up.${fr ? ' Yellow rectangle: your frame (click to turn it).' : ' Pick a frame in the filters to see it drawn here.'} DSS2 colour, CDS Strasbourg (credit: STScI/DSS, ESO, CDS).`;
+}
 
 // ---------- order of locations, sub-tabs, other sites, the year chart
 const sortedLocs = () => [...S.locations].sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || a.name.localeCompare(b.name, undefined, { numeric: true }));

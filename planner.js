@@ -181,6 +181,7 @@ const CSS = `
 #planner button.b{cursor:pointer}#planner button.b:hover{border-color:#6c7fb3}
 #planner .top{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:flex-end;max-width:1700px;margin:0 auto 1rem}
 #planner .top label,#planner .f label{display:grid;gap:.15rem;color:var(--dim);font-size:.8rem}
+#planner .top input,#planner .top select,#planner .top button.b{box-sizing:border-box;height:2.15rem;padding-top:0;padding-bottom:0;line-height:1.2;font-size:.9rem}#planner .top input[type=date],#planner .top input[type=time]{min-width:0}#planner .top label>span{align-items:center}#planner .top .msg{display:flex;align-items:center;height:2.15rem;margin:0;padding:0}#planner .top .auth{display:flex;align-items:center;min-height:2.15rem}
 #planner .grid{display:grid;grid-template-columns:minmax(0,15.5rem) minmax(17rem,27rem) 1fr;gap:1.2rem;max-width:1700px;margin:0 auto;align-items:start}
 #planner .f{display:grid;gap:.4rem;font-size:.88rem}#planner .f .row{display:flex;gap:.5rem;align-items:center;color:var(--dim)}#planner .f .row input[type=number]{width:4.6rem}
 #planner .f{min-width:0}#planner .f select,#planner .f input[type=text],#planner .f input[type=search]{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
@@ -239,7 +240,7 @@ function build() {
 <div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button></div>
 <div class="top">
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
- <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon" style="padding-bottom:.35rem"></span>
+ <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon"></span>
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
  <label class="ds" title="Only the hours inside this window count as usable, so hours, scores and the order of the list follow it">Capture window<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> to <input type="time" id="pl-to"><button class="b" id="pl-wxwin" title="Fill in the clear stretch from the weather forecast">Clear hours</button><button class="b" id="pl-wxall" title="Remove the window">Whole night</button></span></label>
  <div class="auth" id="pl-auth"></div>

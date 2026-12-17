@@ -1150,5 +1150,28 @@
   "v": 1797191799,
   "image": "photos/m35dec26.jpg",
   "thumb": "photos/thumbs/m35dec26.jpg"
+ },
+ {
+  "id": "moon16dec26",
+  "title": "Moon - 16Dec2026",
+  "category": "moon",
+  "subject": "Moon",
+  "date": "2026-12-16",
+  "time_local": "20:08:29",
+  "timezone": "America/New_York",
+  "constellation": "Pisces",
+  "location": "Irvington, NY",
+  "bortle": 7.6,
+  "telescope": "Vaonis Vespera Pro",
+  "focal_length_mm": 250.0,
+  "datetime_utc": "2026-12-17T01:08:29Z",
+  "phase": "First Quarter",
+  "illumination_percent": 48.2,
+  "moon_age_days": 8.0,
+  "moon_distance_km": 391009,
+  "moon_angular_diameter_arcmin": 30.6,
+  "v": 1797473458,
+  "image": "photos/moon16dec26.jpg",
+  "thumb": "photos/thumbs/moon16dec26.jpg"
  }
 ]

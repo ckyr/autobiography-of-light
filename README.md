@@ -575,3 +575,8 @@ Browsers keep copies of files, which is why a refresh was needed while you teste
 ### Planner on phones and iPad portrait
 
 Below 700 px wide (phone portrait) the Planner shows one panel at a time, chosen from a bar at the bottom: Filters, List, Target, Weather. Picking an object jumps to Target. Between 700 and 1100 px (phone landscape, iPad portrait) the list is on the left and the target on the right, each scrolling on its own, and the filters open from a Filters button as a slide-over panel. Above 1100 px (iPad landscape, desktop) nothing changes. On small screens the night settings (dark means, capture window, and so on) sit behind a "Night settings" button.
+
+In the Planner list, the green check mark on a photographed object is a link ("✓ photo") that opens the first matching photo in the Gallery.
+
+**Dark nebulae (LDN and Barnard).** The Planner includes 1,228 clouds from Lynds' Catalogue of Dark Nebulae (LDN, 1962): every cloud of at least 0.02 square degrees (about 9 arcminutes across) and every cloud that has a Barnard number. Barnard numbers are shown as other names, so searching "B 150" finds LDN 1082. The size is the diameter of a circle with the cloud's area, so long thin clouds look smaller than they are. LDN has no magnitudes. A cloud on an existing dark nebula (the Horsehead, B 33, is LDN 1630) is merged into it. The data file is `tools/extra_data/ldn-heasarc.csv`, from the NASA HEASARC copy of CDS catalogue VII/7A, and `python3 tools/build_objects.py` merges it. There is a "Lynds dark (LDN)" box under Catalogue in the filters.
+

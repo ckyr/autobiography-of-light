@@ -99,6 +99,39 @@ def add_sharpless(out):
             out.append([f"Sh 2-{n}", nm, "HII", round(ra, 4), round(dec, 4), None, float(d), float(d) if form == 1 else None, None, None, None, cname(ra, dec), sid]); added += 1
     print(f"  Sharpless: {linked} linked to existing objects, {added} added as new objects")
 
+def add_ldn(out):
+    """Lynds dark nebulae (LDN, HEASARC copy of CDS VII/7A): clouds of at least 0.02 square degrees, plus every cloud with a Barnard number.
+    A cloud that sits on an existing dark nebula (for example a Barnard object from OpenNGC) is added to it as an extra name; the rest become new objects."""
+    src = Path(__file__).resolve().parent / "extra_data" / "ldn-heasarc.csv"
+    if not src.exists():
+        print("  (no LDN file in tools/extra_data, skipped)"); return
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent)); import skycalc; cname = lambda ra, dec: CONST_ABBR.get(skycalc.constellation(ra, dec), skycalc.constellation(ra, dec))
+    except Exception:
+        cname = lambda ra, dec: ""
+    dark = [o for o in out if o[2] == "DrkN"]
+    linked = added = 0
+    for r in csv.DictReader(open(src, encoding="utf-8")):
+        area = float(r["area_deg2"]); bids = [b for b in re.split(r"[ ,]+", r["barnard_ids"]) if b]
+        if area < 0.02 and not bids: continue
+        ra, dec = float(r["ra"]), float(r["dec"]); num_ = r["name"].split()[-1]; lid = f"LDN {num_}"
+        d = round(2 * math.sqrt(area / math.pi) * 60, 1)          # diameter of a circle with the cloud's area, arcmin
+        bnames = [f"B {b}" for b in bids]
+        hit = None
+        for o in dark:
+            known = {t.replace(" ", "").upper() for t in [o[0], *(o[12] or "").split(";")]}
+            if any(b.replace(" ", "").upper() in known for b in bnames) or sep_arcmin(ra, dec, o[3], o[4]) <= max(3, 0.3 * d):
+                hit = o; break
+        if hit:
+            toks = [t for t in (hit[12] or "").split(";") if t]
+            for t in [lid, *bnames]:
+                if t.replace(" ", "").upper() not in {x.replace(" ", "").upper() for x in [hit[0], *toks]}: toks.append(t)
+            hit[12] = ";".join(toks)[:240]; linked += 1
+            if not hit[6]: hit[6] = d
+        else:
+            out.append([lid, "", "DrkN", round(ra, 4), round(dec, 4), None, d, d, None, None, None, cname(ra, dec), ";".join(bnames)]); added += 1
+    print(f"  LDN: {linked} linked to existing dark nebulae, {added} added as new objects")
+
 
 def pretty(name):
     m = re.match(r"^(NGC|IC)0*(\d+)([A-Z]?)$", name)
@@ -133,6 +166,7 @@ def main():
                 continue
             out.append(rec)
     add_sharpless(out)
+    add_ldn(out)
     extra = Path(__file__).resolve().parent / "extra"
     if extra.exists():
         for f in sorted(extra.glob("*.csv")):

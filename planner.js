@@ -8,7 +8,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), STEP = 6e5, VER = typeof
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TYPES = { G: 'Galaxy', GPair: 'Galaxy', GTrpl: 'Galaxy', GGroup: 'Galaxy', PN: 'Planetary nebula', HII: 'Emission nebula', EmN: 'Emission nebula', Neb: 'Nebula', RfN: 'Reflection nebula', DrkN: 'Dark nebula', SNR: 'Supernova remnant', OCl: 'Open cluster', GCl: 'Globular cluster', 'Cl+N': 'Cluster with nebula', '*Ass': 'Asterism or association' };
 const GROUPS = [['Galaxies', ['G', 'GPair', 'GTrpl', 'GGroup']], ['Emission and other nebulae', ['HII', 'EmN', 'Neb']], ['Reflection nebulae', ['RfN']], ['Dark nebulae', ['DrkN']], ['Planetary nebulae', ['PN']], ['Supernova remnants', ['SNR']], ['Open clusters', ['OCl']], ['Globular clusters', ['GCl']], ['Clusters with nebulae, asterisms', ['Cl+N', '*Ass']]];
-const CATS = [['messier', 'Messier'], ['caldwell', 'Caldwell'], ['ngc', 'NGC'], ['ic', 'IC'], ['sh2', 'Sharpless'], ['barnard', 'Barnard']];
+const CATS = [['messier', 'Messier'], ['caldwell', 'Caldwell'], ['ngc', 'NGC'], ['ic', 'IC'], ['sh2', 'Sharpless'], ['barnard', 'Barnard'], ['ldn', 'Lynds dark (LDN)']];
 let objs = [], photos = [], sky = null, loaded = false, built = false, sel = null, night = null, rows = [], shown = 300, saveT = 0;
 const S = { locations: [], fovs: [], deleted: {}, active: null, prefs: { cap: 80, minAlt: 0, mode: 'astro' }, prefsAt: 0 };
 
@@ -194,7 +194,7 @@ const CSS = `
 #planner .r .bd{font:.62rem system-ui;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:0 .3rem;vertical-align:middle;letter-spacing:.04em}
 #planner .mg{color:#8fd19e}#planner .mf{color:#ffcf70}#planner .mp{color:#ff9a8a}
 #planner .r small{display:block;color:var(--dim);font-size:.76rem;line-height:1.35}
-#planner .ok{color:#8fd19e}#planner .warn{color:#ff8a7a}#planner .dim{color:var(--dim)}
+#planner .ok{color:#8fd19e}#planner .pg{cursor:pointer;font-size:.78rem}#planner .pg u{text-underline-offset:2px}#planner .pg:hover,#planner .pg:focus{color:#c4f0cd;outline:0}#planner .warn{color:#ff8a7a}#planner .dim{color:var(--dim)}
 #planner .card{background:var(--pl-card);border:1px solid var(--line);border-radius:4px;padding:.8rem}
 #planner canvas{display:block;width:100%}
 #planner .facts{display:grid;grid-template-columns:auto 1fr;gap:.15rem .9rem;font-size:.88rem;margin:.6rem 0}#planner .facts dt{color:var(--dim)}#planner .facts dd{margin:0}
@@ -273,7 +273,7 @@ function build() {
  <div class="auth" id="pl-auth"></div>
 </div>
 <div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>
-<p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Weather forecast: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a> (CC BY 4.0), loaded by your browser with your location rounded to 0.01&deg;. Sky pictures: DSS2 colour from CDS Strasbourg via hips2fits (credit: STScI/DSS, ESO, CDS). Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;
+<p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Weather forecast: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a> (CC BY 4.0), loaded by your browser with your location rounded to 0.01&deg;. Sky pictures: DSS2 colour from CDS Strasbourg via hips2fits (credit: STScI/DSS, ESO, CDS). Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Lynds' Catalogue of Dark Nebulae (LDN): B. T. Lynds 1962, CDS catalogue VII/7A, as served by NASA HEASARC. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;
   $('#pl-main').innerHTML = `
 <div class="msg" id="pl-night"></div>
 <div class="grid">
@@ -358,7 +358,7 @@ function prep() {
     o.keys = keys;
     o.aka = (x || '').split(';').filter(t => t && !/^LBN/.test(t) && t.toLowerCase() != String(common || '').toLowerCase()).map(t => t.replace(/^Sh2-/, 'Sh 2-'));   // other names, shown under the title in the list
     o.name = (m ? `M ${m} · ` : '') + id + (c ? ` · C ${c}` : '') + (common ? ` · ${common}` : '');
-    o.cats = { messier: !!m, caldwell: !!c, ngc: /^NGC/.test(id), ic: /^IC/.test(id), sh2: [...keys].some(k => /^SH2\d/.test(k)), barnard: /^B \d/.test(id) || [...keys].some(k => /^B\d+[A-Z]?$/.test(k)) };
+    o.cats = { messier: !!m, caldwell: !!c, ngc: /^NGC/.test(id), ic: /^IC/.test(id), sh2: [...keys].some(k => /^SH2\d/.test(k)), ldn: /^LDN \d/.test(id) || [...keys].some(k => /^LDN\d/.test(k)), barnard: /^B \d/.test(id) || [...keys].some(k => /^B\d+[A-Z]?$/.test(k)) };
     o.search = (o.name + ' ' + [...keys].join(' ') + ' ' + con + ' ' + (TYPES[type] || '')).toLowerCase();
     o.typeGroup = GROUPS.findIndex(g => g[1].includes(type));
   }
@@ -495,10 +495,11 @@ function paintList() {
   const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
-    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b> <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ' <span class="ok" title="In one of your photographs">&#10003;</span>' : ''}
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b> <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
 ${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
+  $$('.pg').forEach(g => { const go = e => { e.stopPropagation(); e.preventDefault(); const o = rows[+g.dataset.i]; if (o && o.shots[0]) location.hash = '#photo/' + encodeURIComponent(o.shots[0].id); }; g.onclick = go; g.onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') go(e); }; });
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
   if (!sel || !rows.includes(sel)) { if (rows[0]) pick(rows[0], true); else drawDetail(); } else drawDetail();
 }
@@ -716,7 +717,7 @@ function rememberFov() { S.prefs = { ...S.prefs, fov: $('#pl-fov').value }; S.pr
 
 // ---------- weather (Open-Meteo, fetched by your browser) and the capture window
 const WX_VARS = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,dew_point_2m,relative_humidity_2m,wind_gusts_10m,precipitation_probability,visibility';
-const WX_MODELS = [['best_match', 'Best match (Open-Meteo)'], ['ecmwf_ifs025', 'ECMWF IFS'], ['icon_seamless', 'DWD ICON']];
+const WX_MODELS = [['best_match', 'Open-Meteo'], ['ecmwf_ifs025', 'ECMWF IFS'], ['icon_seamless', 'DWD ICON']];
 const CLEAR = 30;   // an hour counts as clear when the total cloud cover is at or below this (%)
 let wx = null, wxOpen = false, wxP = null;
 const wxKey = () => { const L = loc(); return L ? `${L.lat.toFixed(2)},${L.lon.toFixed(2)},${S.prefs.wxModel || 'best_match'}` : ''; };

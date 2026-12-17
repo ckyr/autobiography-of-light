@@ -408,7 +408,7 @@ function recompute() {
       if (alt > max) max = alt;
       if (!win[i] || alt <= 0 || alt < minA) continue;
       const sh = sl[i] * o.cosra - cl[i] * o.sinra;   // sin(lst - ra)
-      const az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
+      const az = (Math.atan2(-o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
       if (alt < hzAt(L, az)) continue;
       vis++; if (first < 0) first = i; last = i;
       if (alt >= cap) hi++; else {
@@ -473,7 +473,7 @@ function monthCalc(list, key) {
       for (let i = 0; i < n; i++) {
         if (!win[i]) continue; const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
         if (alt <= 0 || alt < minA || alt >= cap || alt < hmin) continue;
-        if (alt < hmax) { const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360; if (alt < hzAt(L, az)) continue; }
+        if (alt < hmax) { const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(-o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360; if (alt < hzAt(L, az)) continue; }
         use++; sum += alt;
       }
       o.mh[m] = use * STEP / 36e5; o.ma[m] = use ? sum / use : 0;
@@ -890,7 +890,7 @@ function cmpCompute() {
       for (let i = 0; i < n; i++) {
         if (!win[i]) continue; const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
         if (alt <= 0 || alt < minA || alt >= cap) continue;
-        const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
+        const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(-o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
         if (alt >= hzAt(C, az)) { use++; if (uf < 0) uf = i; ul = i; }
       }
       const h = use * STEP / 36e5; o.cmp[C.id] = h; if (uf >= 0) o.span[C.id] = [nt.start + uf * STEP, nt.start + ul * STEP]; if (h > o.best) { o.best = h; o.bestId = C.id; }

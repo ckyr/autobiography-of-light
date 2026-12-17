@@ -212,7 +212,7 @@ const CSS = `
 #pl-modal h2{font:italic 1.3rem var(--serif);margin:0 0 .6rem}#pl-modal .msg{color:var(--dim);font-size:.82rem;margin:.3rem 0}
 #pl-toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:12;background:#0a0f1df5;border:1px solid #2a3557;border-radius:4px;padding:.4rem .8rem;color:var(--ink);font-size:.85rem;display:none;max-width:90vw}
 #planner .f>*{min-width:0}#planner input[type=search]{width:100%;min-width:0}
-#planner .subtabs{display:flex;gap:.4rem;max-width:1700px;margin:0 auto .9rem}
+#planner #pl-night{max-width:1700px;margin-left:auto;margin-right:auto;box-sizing:border-box}#planner .subtabs{display:flex;gap:.4rem;max-width:1700px;margin:0 auto .9rem}
 #planner .subtabs button{background:none;border:1px solid var(--line);border-radius:3px;padding:.35rem .9rem;color:var(--dim);font:inherit;cursor:pointer}
 #planner .subtabs button[aria-current=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
 #planner[data-sub=solar] .ds,#planner[data-sub=solar] #pl-main{display:none}#planner[data-sub=deep] #pl-solar{display:none}

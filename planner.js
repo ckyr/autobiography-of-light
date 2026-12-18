@@ -64,13 +64,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Brightness'], ['fresh', 'Not yet photographed']];
 const W0 = { time: 30, frame: 20, moon: 20, height: 10, bright: 15, fresh: 5 };
 // Size in the frame: 10% to 90% scores 1. Under 10% falls quickly (5% at 3% or less). 90% to 180% loses a little (down to 0.75). Over 180% falls quickly (0.3 at 300%, 0.1 at 400%).
-function frameScore(r) { return r < .03 ? .05 : r < .1 ? .05 + .95 * (r - .03) / .07 : r <= .9 ? 1 : r <= 1.8 ? 1 - .25 * (r - .9) / .9 : r <= 3 ? .75 - .45 * (r - 1.8) / 1.2 : r <= 4 ? .3 - .2 * (r - 3) : .1; }
+// How big a mosaic a telescope can shoot: mw and mh are how many frame widths and heights (default 2 and 2, saved with the telescope).
+const mosaicOf = f => { const W = f.w * (+f.mw > 0 ? +f.mw : 2) * 60, H = f.h * (+f.mh > 0 ? +f.mh : 2) * 60; return { long: Math.max(W, H), short: Math.min(W, H), k: Math.max(W, H) / (Math.min(f.w, f.h) * 60) }; };
+function frameScore(r, k = 2) { if (r > .9) r = .9 + (r - .9) * 1.1 / (Math.max(k, 1.05) - .9); return frameScore0(r); }
+function frameScore0(r) { return r < .03 ? .05 : r < .1 ? .05 + .95 * (r - .03) / .07 : r <= .9 ? 1 : r <= 1.8 ? 1 - .25 * (r - .9) / .9 : r <= 3 ? .75 - .45 * (r - 1.8) / 1.2 : r <= 4 ? .3 - .2 * (r - 3) : .1; }
 function sbOf(o) { return o.mag != null && o.maj ? o.mag + 2.5 * Math.log10(Math.PI / 4 * o.maj * (o.min || o.maj) * 3600) : null; }   // average surface brightness, mag per square arcsecond
 const c01 = x => Math.max(0, Math.min(1, x));
 function scoreParts(o, c) {
   const s = o.st, P = [], W = c.W, k = kindOf(o);
   P.push(['time', Math.min(1, eff(o) / c.ref)]);
-  if (c.short && o.maj) P.push(['frame', frameScore(o.maj / c.short)]);
+  if (c.short && o.maj) P.push(['frame', frameScore(o.maj / c.short, c.k)]);
   if (s.use > 0) {
     P.push(['moon', moonScore(moonMain(o)[1])]);
     P.push(['height', c01((s.malt - 20) / 50)]);
@@ -82,7 +85,7 @@ function scoreParts(o, c) {
   return { parts: P, total: (tw ? 100 * ts / tw : 0) * gate, gate };
 }
 function scoreAll() {
-  const fov = fovSel(), W = { ...W0, ...(S.prefs.weights || {}) }, c = { W, short: fov ? Math.min(fov.w, fov.h) * 60 : 0, ref: night ? Math.max(1, Math.min(8, (night.end - night.start) / 36e5)) : 8 };
+  const fov = fovSel(), W = { ...W0, ...(S.prefs.weights || {}) }, c = { W, short: fov ? Math.min(fov.w, fov.h) * 60 : 0, k: fov ? mosaicOf(fov).k : 2, ref: night ? Math.max(1, Math.min(8, (night.end - night.start) / 36e5)) : 8 };
   for (const o of objs) o.score = o.st ? scoreParts(o, c).total : 0;
   return c;
 }
@@ -427,6 +430,7 @@ function refilter() {
   const q = $('#pl-q').value.trim().toLowerCase().replace(/\s+/g, ' '), qn = q.replace(/[^a-z0-9]/g, ''), cats = $$('.pl-cat:checked').map(c => c.value), types = $$('.pl-type:checked').map(c => +c.value);
   const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, fmin = parseFloat($('#pl-fmin').value), fmax = parseFloat($('#pl-fmax').value), mth = $('#pl-month').value, mspan = +$('#pl-mspan').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked;
   const short = fov ? Math.min(fov.w, fov.h) * 60 : 0;   // arcmin
+  { const X = fov ? Math.round(mosaicOf(fov).k * 100) : 200, lab = { mosaic: `Mosaic (90 to ${X}%)`, cover: `Fits or mosaic (10 to ${X}%)`, big: `Too big (over ${X}%)` }; for (const op of $$('#pl-fit option')) if (lab[op.value] && op.textContent != lab[op.value]) op.textContent = lab[op.value]; }
   scoreAll();
   if (mth !== '') { const k = monthKey(); if (mKey != k) { monthCalc(objs, k); mKey = k; } }
   rows = objs.filter(o => {
@@ -436,7 +440,7 @@ function refilter() {
     if (!isNaN(mag) && (o.mag == null || o.mag > mag)) return false;
     if (!isNaN(smin) && (o.maj == null || o.maj < smin)) return false;
     if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
-    if (fit && fov && short) { if (o.maj == null) return false; const r = o.maj / short; if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9 && r <= 2)) return false; if (fit == 'cover' && !(r >= .1 && r <= 2)) return false; if (fit == 'small' && !(r < .1)) return false; if (fit == 'big' && !(r > 2)) return false; if (fit == 'custom' && ((!isNaN(fmin) && r * 100 < fmin) || (!isNaN(fmax) && r * 100 > fmax))) return false; }
+    if (fit && fov && short) { if (o.maj == null) return false; const r = o.maj / short, mo = mosaicOf(fov), ok = o.maj <= mo.long && (o.min == null || o.min <= mo.short); if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9 && ok)) return false; if (fit == 'cover' && !(r >= .1 && ok)) return false; if (fit == 'small' && !(r < .1)) return false; if (fit == 'big' && ok) return false; if (fit == 'custom' && ((!isNaN(fmin) && r * 100 < fmin) || (!isNaN(fmax) && r * 100 > fmax))) return false; }
     if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
     if (eff(o) < hrs) return false;
@@ -541,7 +545,7 @@ function drawDetail() {
     ['Usable', `${s.use.toFixed(1)} h (${runs(v => v == 2)})`], s.hi > 0 ? ['Above the limit', `<span class="warn">${s.hi.toFixed(1)} h above ${S.prefs.cap}° (${runs(v => v == 3)})</span>`] : null,
     ['Behind obstructions', runs(v => v == 1)], ['Highest point', `${Math.round(Math.max(...tr.alt))}° at ${clock(night.start + tr.alt.indexOf(Math.max(...tr.alt)) * STEP, L.tz)}`],
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
-    fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic)' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
+    fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic' + (o.maj > mosaicOf(fov).long ? ', more than your telescope\'s mosaic limit' : '') + ')' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
     (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
     (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
@@ -700,14 +704,14 @@ function parseHorizon(t) {
 }
 function editFov() {
   const m = $('#pl-modal'), cur = fovSel();
-  m.innerHTML = `<div class="box"><h2>Fields of view</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. They are saved with your locations.</p>
+  m.innerHTML = `<div class="box"><h2>Fields of view</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. The mosaic limits say how many frames wide and tall the biggest mosaic is that you would shoot with it (2 and 2 by default; a telescope that only manages 1.8 times its frame can be set to 1.8). They are saved with your locations.</p>
 <div class="bt"><select id="fv-list" style="min-width:12rem"></select><button class="b" id="fv-del">Delete</button></div>
-<div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label></div>
+<div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label><label title="The widest mosaic you would shoot, in frame widths. 2 means two frames wide, 1.8 means 1.8 frame widths.">Mosaic limit, width (x frame)<input id="fv-mw" type="number" step="any" min="1"></label><label title="The tallest mosaic you would shoot, in frame heights.">Mosaic limit, height (x frame)<input id="fv-mh" type="number" step="any" min="1"></label></div>
 <div class="bt"><button class="b" id="fv-save">Save as new / update</button><button class="b" id="fv-close">Close</button></div></div>`;
   m.classList.add('open'); let id = cur?.id || null;
-  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; };
+  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; };
   fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
-  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(); if (!name || !(w > 0) || !(h > 0)) return note('Give it a name, and a width and height above zero.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, updated: Date.now() }); delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
+  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }

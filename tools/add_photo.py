@@ -225,10 +225,52 @@ def find_object(texts, ra, dec, field):
     return (best[1], "position") if best else (None, None)
 
 
+_OBJ_INDEX = None
+
+
+def _squash(t):
+    t = re.sub(r"\bMESSIER\b", "M", str(t).upper())
+    return re.sub(r"[^A-Z0-9]", "", t)
+
+
+def local_resolve(name):
+    """Position of an object from our own lists (no internet): OpenNGC (tools/catalog.json), then the Planner's list (data/objects.json: Sharpless, LDN, Barnard, common names)."""
+    try:
+        for k, n in re.findall(r"\b(NGC|IC|Messier|Caldwell|M|C)\s*0*(\d{1,4})\b", name or "", re.I):
+            kinds = {"messier": "m", "m": "m", "caldwell": "c", "c": "c", "ngc": "ngc", "ic": "ic"}; k, n = kinds[k.lower()], int(n)
+            for o in json.loads((ROOT / "tools" / "catalog.json").read_text()):
+                if (k == "ngc" and o[0] == f"NGC {n}") or (k == "ic" and o[0] == f"IC {n}") or (k == "m" and o[5] == n) or (k == "c" and o[6] == n):
+                    return (float(o[2]), float(o[3]))
+    except Exception:
+        pass
+    try:
+        global _OBJ_INDEX
+        if _OBJ_INDEX is None:
+            _OBJ_INDEX = {}
+            for o in json.loads((ROOT / "data" / "objects.json").read_text())["o"]:
+                names = [o[0], o[1] or "", *str(o[12] or "").split(";")]
+                if o[9]: names.append(f"M{o[9]}")
+                for t in names:
+                    if t: _OBJ_INDEX.setdefault(_squash(t), (float(o[3]), float(o[4])))
+        return _OBJ_INDEX.get(_squash(name))
+    except Exception:
+        return None
+
+
 def resolve(name):
-    r = requests.get("https://cds.unistra.fr/cgi-bin/nph-sesame/-oI/SNV?" + requests.utils.quote(name), timeout=30)
-    m = re.search(r"%J\s+([\d.]+)\s+([+-][\d.]+)", r.text)
-    return (float(m[1]), float(m[2])) if m else None
+    """Position hint for the plate solver: our own lists first, then the Sesame name service (several mirrors, because CDS has been down at times)."""
+    hit = local_resolve(name)
+    if hit:
+        return hit
+    for host in ("https://cds.unistra.fr/cgi-bin/nph-sesame/-oI/SNV?", "https://vizier.cfa.harvard.edu/viz-bin/nph-sesame/-oI/SNV?"):
+        try:
+            r = requests.get(host + requests.utils.quote(name), timeout=12)
+            m = re.search(r"%J\s+([\d.]+)\s+([+-][\d.]+)", r.text)
+            if m:
+                return (float(m[1]), float(m[2]))
+        except Exception:
+            continue
+    return None
 
 
 def exif_date(im):

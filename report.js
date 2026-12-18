@@ -25,6 +25,7 @@ const CSS = `
 #pl-rep .cal .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pl-rep .cal .it b{font-weight:600;font-variant-numeric:tabular-nums}
 #pl-rep .cal .it .mm{width:.5rem;height:.5rem;border-radius:50%;background:#c3b1ff;flex:none}
+#pl-rep .cal .it.al .nm{opacity:.75}#pl-rep .cal .it small.alt{color:var(--dim);font-style:italic;margin-left:.3rem}
 #pl-rep .cal .none{color:var(--dim)}
 #pl-rep{color:var(--ink)}#pl-rep h2{font:italic 1.4rem var(--serif);margin:0 0 .3rem}
 #pl-rep .rh{display:grid;gap:.6rem}
@@ -228,9 +229,15 @@ function calData() {   // for each site and month, the top targets by best-night
   R.locs.forEach((l, li) => {
     const per = [];
     R.list.forEach((o, k) => { const cs = R.data[k][l.id]; if (!cs) return; const cells = Array.from({ length: 12 }, (_, m) => cell(o, cs, m)); const vals = cells.map(c => c.v), mx = Math.max(...vals); if (mx < O.min) return; per.push({ o, k, cells, bm: vals.indexOf(mx) }); });
+    const rank = m => per.filter(x => x.cells[m].v >= O.min).sort((a, b) => b.cells[m].v - a.cells[m].v || b.cells[m].g - a.cells[m].g || a.k - b.k);
+    const used = new Set(), item = (x, m) => ({ o: x.o, k: x.k, c: x.cells[m], alt: x.bm == m ? -1 : x.bm });
     for (let m = 0; m < 12; m++) {
-      const c = per.filter(x => x.cells[m].v >= O.min && (!O.uniq || x.bm == m)).sort((a, b) => b.cells[m].v - a.cells[m].v || b.cells[m].g - a.cells[m].g || a.k - b.k);
-      out[li][m] = c.slice(0, top).map(x => ({ o: x.o, k: x.k, c: x.cells[m] }));
+      if (!O.uniq) { out[li][m] = rank(m).slice(0, top).map(x => item(x, m)); continue; }
+      out[li][m] = rank(m).filter(x => x.bm == m).slice(0, top).map(x => { used.add(x.k); return item(x, m); });   // first the targets whose best month this is
+    }
+    if (O.uniq) for (let m = 0; m < 12; m++) {   // then fill empty places with the next best target not listed anywhere yet
+      for (const x of rank(m)) { if (out[li][m].length >= top) break; if (used.has(x.k)) continue; used.add(x.k); out[li][m].push(item(x, m)); }
+      out[li][m].sort((a, b) => b.c.v - a.c.v);
     }
   });
   return out;
@@ -240,8 +247,8 @@ function paintCal(out) {
   const head = `<tr><th>Month</th>${R.locs.map(l => `<th>${esc(l.name)}</th>`).join('')}</tr>`;
   const body = MN.map((mn, m) => { const md = R.moonDates[m];
     return `<tr><td class="mo">${mn}<small>&#9679;${md[0] || ''} &#9675;${md[1] || ''}</small></td>${R.locs.map((l, li) => { const it = data[li][m];
-      return `<td>${it.length ? it.map(x => { const [bg] = heat(x.c.v / 12); return `<div class="it" data-k="${x.k}" title="${esc(tip({ o: x.o }, { ...x.c, site: l.name }, m))}"><i class="sw" style="background:${bg}"></i><span class="nm">${esc(x.o.name)}</span>${aware && x.c.loss > .04 ? '<span class="mm"></span>' : ''}<b>${fmt(x.c.v)} h</b></div>`; }).join('') : '<span class="none">' + (O.uniq ? 'no target has its best month here (untick &ldquo;each target once&rdquo; to list every target that is up)' : 'nothing reaches ' + fmt(O.min) + ' h') + '</span>'}</td>`; }).join('')}</tr>`; }).join('');
-  const info = `${R.list.length} objects · ${R.year} · ${R.locs.length} site${R.locs.length > 1 ? 's' : ''} · top ${Math.max(1, Math.min(30, +O.top || 5))} by best-night hours${O.uniq ? ', each target only in its best month' : ''} · ${aware ? 'Moon-aware' : 'Moon ignored'}`;
+      return `<td>${it.length ? it.map(x => { const [bg] = heat(x.c.v / 12); return `<div class="it${x.alt >= 0 ? ' al' : ''}" data-k="${x.k}" title="${esc(tip({ o: x.o }, { ...x.c, site: l.name }, m))}"><i class="sw" style="background:${bg}"></i><span class="nm">${esc(x.o.name)}${x.alt >= 0 ? ` <small class="alt">best in ${MN[x.alt]}</small>` : ''}</span>${aware && x.c.loss > .04 ? '<span class="mm"></span>' : ''}<b>${fmt(x.c.v)} h</b></div>`; }).join('') : '<span class="none">' + (O.uniq ? 'every target that reaches ' + fmt(O.min) + ' h this month is already listed in another month' : 'nothing reaches ' + fmt(O.min) + ' h') + '</span>'}</td>`; }).join('')}</tr>`; }).join('');
+  const info = `${R.list.length} objects · ${R.year} · ${R.locs.length} site${R.locs.length > 1 ? 's' : ''} · top ${Math.max(1, Math.min(30, +O.top || 5))} by best-night hours${O.uniq ? ', each target listed once (in its best month, or the next free month)' : ''} · ${aware ? 'Moon-aware' : 'Moon ignored'}`;
   out.innerHTML = `<div class="msg">${esc(info)}</div><div class="rw"><table class="cal"><thead>${head}</thead><tbody>${body}</tbody></table></div><div class="lg"><span>colour square: hours on the best night (same scale as the heat map)</span>${aware ? '<span><i class="mm" style="display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:#c3b1ff"></i> the Moon spoils more than a few of that month&rsquo;s nights</span>' : ''}<span>&#9679; new Moon, &#9675; full Moon (day of the month)</span></div>`;
   $$('#rp-out .it').forEach(a => a.onclick = () => api.pick(R.list[+a.dataset.k]));
 }
@@ -250,7 +257,7 @@ function paintCal(out) {
 function csv(rows) { return rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n'; }
 function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function exportCsv(kind) {
-  if (kind == 'cal') { if (!R) return P().note('Generate the report first.'); const d = calData(), rows = [['month', 'site', 'rank', 'object', 'common_name', 'best_night_hours', 'moon_spoils_percent_of_nights']]; R.locs.forEach((l, li) => d[li].forEach((its, m) => its.forEach((x, i) => rows.push([P().MONTHS[m], l.name, i + 1, x.o.name, x.o.common || '', x.c.v.toFixed(1), Math.round(x.c.loss * 100)])))); return download(`planner-report-calendar-${R.year}.csv`, csv(rows)); }
+  if (kind == 'cal') { if (!R) return P().note('Generate the report first.'); const d = calData(), rows = [['month', 'site', 'rank', 'object', 'common_name', 'best_night_hours', 'moon_spoils_percent_of_nights', 'best_month_if_different']]; R.locs.forEach((l, li) => d[li].forEach((its, m) => its.forEach((x, i) => rows.push([P().MONTHS[m], l.name, i + 1, x.o.name, x.o.common || '', x.c.v.toFixed(1), Math.round(x.c.loss * 100), x.alt >= 0 ? P().MONTHS[x.alt] : ''])))); return download(`planner-report-calendar-${R.year}.csv`, csv(rows)); }
   if (!R) return P().note('Generate the report first.'); const api = P(), MN = api.MONTHS, frame = api.fovSel(), aware = O.moon == 'aware';
   const info = o => [o.name, o.common || '', api.TYPES[o.type] || o.type, o.maj ? +o.maj.toFixed(1) : '', frame && o.maj ? Math.round(o.maj / (Math.min(frame.w, frame.h) * 60) * 100) : '', api.kindOf(o).toUpperCase(), o.shots.length ? 'yes' : 'no'];
   const I = ['object', 'common_name', 'type', 'size_arcmin', 'percent_of_frame', 'imaging_kind', 'photographed'];
@@ -287,7 +294,7 @@ function render() {
 <label>Season: at least<span style="display:flex;gap:.3rem;align-items:center"><input type="number" id="rp-sm" min="0" max="12"> months of <input type="number" id="rp-sh" min="0" step="0.5"> h</span></label>
 <label>Colours<select id="rp-scale"><option value="fixed">Fixed scale, 0 to 12 h</option><option value="stretch">Stretch to the data</option></select></label>
 <label>Rows<select id="rp-view"><option value="best">Best of the chosen sites</option><option value="each">One row for each site</option><option value="diff">Compare two sites</option><option value="cal">Calendar: top targets per month</option></select></label>
-<label id="rp-ct" style="display:none">Calendar<span style="display:flex;gap:.3rem;align-items:center">top <input type="number" id="rp-top" min="1" max="30"> <label style="display:flex;gap:.25rem;align-items:center"><input type="checkbox" id="rp-once"> each target once</label></span></label>
+<label id="rp-ct" style="display:none">Calendar<span style="display:flex;gap:.3rem;align-items:center">top <input type="number" id="rp-top" min="1" max="30"> <label style="display:flex;gap:.25rem;align-items:center" title="List each target only once in the year. A month whose best targets are used elsewhere gets the next best ones, marked with their own best month."><input type="checkbox" id="rp-once"> each target once</label></span></label>
 <label id="rp-vs" style="display:none">Compare<span style="display:flex;gap:.3rem"><select id="rp-va"></select><select id="rp-vb"></select></span></label>
 <label>Sort by<select id="rp-sort"><option value="season">Best month</option><option value="max">Most hours</option><option value="months">Longest season</option><option value="size">Size</option><option value="name">Name</option></select></label>
 </div>

@@ -10,7 +10,7 @@ const TYPES = { G: 'Galaxy', GPair: 'Galaxy', GTrpl: 'Galaxy', GGroup: 'Galaxy',
 const GROUPS = [['Galaxies', ['G', 'GPair', 'GTrpl', 'GGroup']], ['Emission and other nebulae', ['HII', 'EmN', 'Neb']], ['Reflection nebulae', ['RfN']], ['Dark nebulae', ['DrkN']], ['Planetary nebulae', ['PN']], ['Supernova remnants', ['SNR']], ['Open clusters', ['OCl']], ['Globular clusters', ['GCl']], ['Clusters with nebulae, asterisms', ['Cl+N', '*Ass']]];
 const CATS = [['messier', 'Messier'], ['caldwell', 'Caldwell'], ['ngc', 'NGC'], ['ic', 'IC'], ['sh2', 'Sharpless'], ['barnard', 'Barnard'], ['ldn', 'Lynds dark (LDN)']];
 let objs = [], photos = [], sky = null, loaded = false, built = false, sel = null, night = null, rows = [], shown = 300, saveT = 0;
-const S = { locations: [], fovs: [], deleted: {}, active: null, prefs: { cap: 80, minAlt: 0, mode: 'astro' }, prefsAt: 0 };
+const S = { locations: [], fovs: [], lists: [], deleted: {}, active: null, prefs: { cap: 80, minAlt: 0, mode: 'astro' }, prefsAt: 0 };
 
 // ---------- time and sky maths
 const jd = ms => ms / 864e5 + 2440587.5;
@@ -133,11 +133,11 @@ const hzAt = (loc, az) => { const h = loc.horizon, a = ((az % 360) + 360) % 360,
 
 // ---------- storage
 const KEY = 'planner.v1', uid = () => Math.random().toString(36).slice(2, 10);
-function load() { try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { } S.locations ||= []; S.fovs ||= []; S.deleted ||= {}; S.prefs = { cap: 80, minAlt: 0, mode: 'astro', compare: [], ...S.prefs }; }
+function load() { try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { } S.locations ||= []; S.fovs ||= []; S.lists ||= []; S.deleted ||= {}; S.prefs = { cap: 80, minAlt: 0, mode: 'astro', compare: [], ...S.prefs }; }
 function save(touch) { if (touch) { touch.updated = Date.now(); } try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } clearTimeout(saveT); saveT = setTimeout(() => Sync.push(), 1500); }
 function merge(a, b) {   // combine two copies of the data (this device and the cloud): newest edit of each item wins
-  const out = { locations: [], fovs: [], deleted: { ...(a.deleted || {}), ...(b.deleted || {}) }, active: a.active || b.active, prefs: (a.prefsAt || 0) >= (b.prefsAt || 0) ? a.prefs : b.prefs, prefsAt: Math.max(a.prefsAt || 0, b.prefsAt || 0) };
-  for (const k of ['locations', 'fovs']) {
+  const out = { locations: [], fovs: [], lists: [], deleted: { ...(a.deleted || {}), ...(b.deleted || {}) }, active: a.active || b.active, prefs: (a.prefsAt || 0) >= (b.prefsAt || 0) ? a.prefs : b.prefs, prefsAt: Math.max(a.prefsAt || 0, b.prefsAt || 0) };
+  for (const k of ['locations', 'fovs', 'lists']) {
     const m = new Map();
     for (const it of [...(a[k] || []), ...(b[k] || [])]) { const o = m.get(it.id); if (!o || (it.updated || 0) > (o.updated || 0)) m.set(it.id, it); }
     out[k] = [...m.values()].filter(it => !((out.deleted[it.id] || 0) >= (it.updated || 0)));
@@ -197,6 +197,11 @@ const CSS = `
 #planner .r .bd{font:.62rem system-ui;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:0 .3rem;vertical-align:middle;letter-spacing:.04em}
 #planner .mg{color:#8fd19e}#planner .mf{color:#ffcf70}#planner .mp{color:#ff9a8a}
 #planner .r small{display:block;color:var(--dim);font-size:.76rem;line-height:1.35}
+#planner .bm{cursor:pointer;font-size:1rem;color:var(--dim);margin-left:.4rem;vertical-align:-.05rem}#planner .bm.on{color:#ffd34d}#planner .bm:hover,#planner .bm:focus{color:#ffe58a;outline:0}
+#pl-lbar{display:flex;gap:.4rem;flex-wrap:wrap;margin:.2rem 0 .4rem}#pl-lbar .b{font-size:.8rem;padding:.2rem .5rem}
+#pl-lpop{position:fixed;z-index:60;background:#0a0f1d;border:1px solid #2a3557;border-radius:6px;padding:.6rem .7rem;color:var(--ink);box-shadow:0 8px 28px #000a;min-width:15rem;max-width:min(22rem,92vw);max-height:70vh;overflow:auto;font-size:.85rem}
+#pl-lpop h4{margin:0 0 .4rem;font:600 .8rem system-ui;color:var(--dim)}#pl-lpop label{display:flex;gap:.45rem;align-items:center;padding:.15rem 0}#pl-lpop .nw{display:flex;gap:.3rem;margin-top:.5rem}#pl-lpop input[type=text]{flex:1;min-width:0}
+#pl-lpop button.b,#pl-lpop input[type=text]{background:#04060c;border:1px solid var(--line);border-radius:3px;padding:.3rem .5rem;color:var(--ink);font:inherit;color-scheme:dark}#pl-lpop .full{display:block;width:100%;text-align:left;margin-top:.3rem;cursor:pointer}
 #planner .ok{color:#8fd19e}#planner .pg{cursor:pointer;font-size:.78rem}#planner .pg u{text-underline-offset:2px}#planner .pg:hover,#planner .pg:focus{color:#c4f0cd;outline:0}#planner .warn{color:#ff8a7a}#planner .dim{color:var(--dim)}
 #planner .card{background:var(--pl-card);border:1px solid var(--line);border-radius:4px;padding:.8rem}
 #planner canvas{display:block;width:100%}
@@ -287,6 +292,7 @@ function build() {
  <input type="search" id="pl-q" placeholder="Find an object: M31, NGC 7000, Pacman..." autocomplete="off" spellcheck="false">
  <details id="pl-fd" open><summary style="cursor:pointer;color:var(--dim);margin:.2rem 0">Filters</summary>
  <h3>Catalogue</h3>${CATS.map(([k, n]) => `<label class="chk"><input type="checkbox" class="pl-cat" value="${k}"> ${n}</label>`).join('')}
+ <h3>My lists</h3><div id="pl-lflt"></div><button class="b" id="pl-lman" style="margin-top:.3rem">Manage lists</button>
  <h3>Type</h3>${GROUPS.map(([n, c], i) => `<label class="chk"><input type="checkbox" class="pl-type" value="${i}"> ${n}</label>`).join('')}
  <h3>Brightness and size</h3>
  <div class="row">Magnitude up to <input type="number" id="pl-mag" step="0.5" placeholder="any"></div>
@@ -309,7 +315,7 @@ function build() {
  <button class="b" id="pl-reset" style="margin-top:.6rem">Reset filters</button>
  </details>
 </div>
-<div class="lc"><div id="pl-lh"><input type="search" id="pl-q2" placeholder="Find an object: M31, NGC 7000..." autocomplete="off" spellcheck="false"><button class="b" id="pl-fbtn">Filters</button></div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
+<div class="lc"><div id="pl-lh"><input type="search" id="pl-q2" placeholder="Find an object: M31, NGC 7000..." autocomplete="off" spellcheck="false"><button class="b" id="pl-fbtn">Filters</button></div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div id="pl-lbar"></div><div class="list" id="pl-list"></div></div>
 <div class="rc"><div id="pl-wx"></div><div id="pl-detail"></div></div>
 <div id="pl-rep"></div>
 </div>
@@ -335,13 +341,14 @@ function build() {
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
+  paintListsFilter(); $('#pl-lman').onclick = editLists;
   $('#pl-fov').addEventListener('input', () => { rememberFov(); if (sel) paintImg(sel); });
   $('#pl-fit').addEventListener('input', () => { $('#pl-fitc').style.display = $('#pl-fit').value == 'custom' ? 'flex' : 'none'; });
   const paintW = () => { const W = { ...W0, ...(S.prefs.weights || {}) }; $$('.pl-w').forEach(i => i.value = W[i.dataset.k]); }; paintW();
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
   $('#pl-wreset').onclick = () => { S.prefs = { ...S.prefs, weights: { ...W0 } }; S.prefsAt = Date.now(); save(); paintW(); refilter(); };
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
-  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
   $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
@@ -437,9 +444,11 @@ function refilter() {
   { const X = fov ? Math.round(mosaicOf(fov).k * 100) : 200, lab = { mosaic: `Mosaic (90 to ${X}%)`, cover: `Fits or mosaic (10 to ${X}%)`, big: `Too big (over ${X}%)` }; for (const op of $$('#pl-fit option')) if (lab[op.value] && op.textContent != lab[op.value]) op.textContent = lab[op.value]; }
   scoreAll();
   if (mth !== '') { const k = monthKey(); if (mKey != k) { monthCalc(objs, k); mKey = k; } }
+  const lsel = $$('.pl-list:checked').map(c => c.value), lsets = new Map(S.lists.map(l => [l.id, new Set(l.ids)])), inAny = new Set(S.lists.flatMap(l => l.ids));
   const pred = (o, forReport) => {
     if (q && !(o.search.includes(q) || (qn && [...o.keys].some(k => k.toLowerCase() == qn || (qn.length > 2 && k.toLowerCase().startsWith(qn)))))) return false;
     if (cats.length && !cats.some(c => o.cats[c])) return false;
+    if (lsel.length && !lsel.some(id => id == '*' ? !inAny.has(o.id) : lsets.get(id)?.has(o.id))) return false;
     if (types.length && !types.includes(o.typeGroup)) return false;
     if (!isNaN(mag) && (o.mag == null || o.mag > mag)) return false;
     if (!isNaN(smin) && (o.maj == null || o.maj < smin)) return false;
@@ -506,10 +515,12 @@ function paintList() {
   const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
-    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b> <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b>${bmIcon(o, i)} <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
 ${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
+  $$('.bm').forEach(g => { const go = e => { e.stopPropagation(); e.preventDefault(); const o = rows[+g.dataset.i]; if (o) listMenu(o, g); }; g.onclick = go; g.onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') go(e); }; });
+  paintListBar();
   $$('.pg').forEach(g => { const go = e => { e.stopPropagation(); e.preventDefault(); const o = rows[+g.dataset.i]; if (o && o.shots[0]) location.hash = '#photo/' + encodeURIComponent(o.shots[0].id); }; g.onclick = go; g.onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') go(e); }; });
   const mo = $('#pl-more'); if (mo) mo.onclick = () => { shown += 300; paintList(); };
   if (!sel || !rows.includes(sel)) { if (rows[0]) pick(rows[0], true); else drawDetail(); } else drawDetail();
@@ -533,7 +544,7 @@ function drawDetail() {
   if (!sel) { d.innerHTML = '<p class="msg">Select an object to see its path across your sky.</p>'; return; }
   const o = sel, s = o.st; track = trackOf(o, L); const tr = track; if (tIdx == null || tIdx >= tr.n) tIdx = Math.floor(tr.n / 2);
   if (!$('#pl-dome')) {
-    d.innerHTML = `<div class="card"><h2 id="pl-title" style="font:italic 1.5rem var(--serif)"></h2><div class="sub dim" id="pl-sub"></div>
+    d.innerHTML = `<div class="card"><div style="display:flex;gap:.6rem;justify-content:space-between;align-items:flex-start"><h2 id="pl-title" style="font:italic 1.5rem var(--serif);margin:0"></h2><button class="b" id="pl-lbtn" style="flex:none"></button></div><div class="sub dim" id="pl-sub"></div>
 <canvas id="pl-dome"></canvas>
 <div class="key"><span><i style="background:#ffd34d"></i>clear of obstructions</span><span><i style="background:#ff5a4a"></i>above the altitude limit</span><span><i style="background:#7b8296"></i>behind an obstruction</span><span><i style="background:#2a3557;border:1px dashed #6c7fb3"></i>your obstructions</span></div>
 <label class="dim" style="font-size:.8rem">Time: <b id="pl-tt" style="color:var(--ink)"></b></label><input type="range" id="pl-t" min="0" step="1">
@@ -544,6 +555,7 @@ function drawDetail() {
     $('#pl-t').oninput = e => { tIdx = +e.target.value; paintCanvases(); };
   }
   paintImg(o);
+  { const b = $('#pl-lbtn'), n = listsOf(o).length; b.innerHTML = (n ? '&#9733; ' : '&#9734; ') + 'Lists' + (n ? ` (${n})` : ''); b.onclick = () => listMenu(o, b); }
   $('#pl-title').textContent = o.name; $('#pl-sub').textContent = `${TYPES[o.type] || o.type} in ${o.con}`;
   const sl = $('#pl-t'); sl.max = tr.n - 1; sl.value = tIdx;
   const runs = (pred) => { const r = []; let a = -1; for (let i = 0; i <= tr.n; i++) { const ok = i < tr.n && pred(tr.st[i]); if (ok && a < 0) a = i; if (!ok && a >= 0) { r.push(`${clock(night.start + a * STEP, L.tz)} to ${clock(night.start + (i - 1) * STEP, L.tz)}`); a = -1; } } return r.join(', ') || 'none'; };
@@ -708,6 +720,78 @@ function parseHorizon(t) {
   if (pts.length < 2) return null;
   const out = []; for (let a = 0; a < 360; a++) { let lo = pts[pts.length - 1], hi = pts[0]; for (let i = 0; i < pts.length; i++) if (pts[i][0] <= a) lo = pts[i]; for (let i = pts.length - 1; i >= 0; i--) if (pts[i][0] >= a) hi = pts[i]; const span = ((hi[0] - lo[0]) + 360) % 360 || 360, f = (((a - lo[0]) + 360) % 360) / span; out.push(Math.round((lo[1] + (hi[1] - lo[1]) * f) * 2) / 2); }
   return out;
+}
+// ---------- custom lists of targets (saved with the account, never in the repo)
+const listsOf = o => S.lists.filter(l => l.ids.includes(o.id));
+const bmIcon = (o, i) => { const n = listsOf(o).length; return ` <span class="bm${n ? ' on' : ''}" role="button" tabindex="0" data-i="${i}" title="${n ? 'In ' + listsOf(o).map(l => l.name).join(', ') + '. Click to change' : 'Add to a custom list'}">${n ? '&#9733;' : '&#9734;'}</span>`; };
+function paintListsFilter() {
+  const box = $('#pl-lflt'); if (!box) return; const on = new Set($$('.pl-list:checked').map(c => c.value));
+  box.innerHTML = (S.lists.length ? [...S.lists].sort((a, b) => a.name.localeCompare(b.name)).map(l => `<label class="chk"><input type="checkbox" class="pl-list" value="${l.id}" ${on.has(l.id) ? 'checked' : ''}> ${esc(l.name)} <span class="dim">(${l.ids.length})</span></label>`).join('') + `<label class="chk"><input type="checkbox" class="pl-list" value="*" ${on.has('*') ? 'checked' : ''}> Not in any custom list</label>` : '<div class="msg" style="margin:.1rem 0">No lists yet. Use the star beside an object, or &ldquo;Manage lists&rdquo;.</div>');
+  $$('.pl-list').forEach(c => c.oninput = () => { shown = 300; refilter(); });
+}
+function paintListBar() {
+  const bar = $('#pl-lbar'); if (!bar) return; const one = $$('.pl-list:checked').map(c => c.value).filter(v => v != '*'), single = one.length == 1 ? S.lists.find(l => l.id == one[0]) : null;
+  bar.innerHTML = rows.length ? `<button class="b" id="pl-ladd">&#9734; Add all ${rows.length.toLocaleString()} shown to a list</button>${single ? `<button class="b" id="pl-lrem">Remove all shown from &ldquo;${esc(single.name)}&rdquo;</button>` : ''}` : '';
+  if ($('#pl-ladd')) $('#pl-ladd').onclick = e => bulkMenu(e.currentTarget);
+  if ($('#pl-lrem')) $('#pl-lrem').onclick = () => { const set = new Set(rows.map(o => o.id)), n = single.ids.filter(id => set.has(id)).length; if (!n) return note('None of the shown objects are in that list.'); if (!confirm(`Remove ${n} object${n == 1 ? '' : 's'} from "${single.name}"?`)) return; single.ids = single.ids.filter(id => !set.has(id)); save(single); afterListChange(true); note(`Removed ${n} from "${single.name}".`); };
+}
+function afterListChange(refilterNow) { paintListsFilter(); if (refilterNow) refilter(); else { paintList(); } }
+function closePop() { const p = $('#pl-lpop'); if (p) { p.remove(); document.removeEventListener('pointerdown', popAway, true); document.removeEventListener('keydown', popKey, true); if (popDirty) { popDirty = false; if ($$('.pl-list:checked').length) refilter(); } } }
+let popDirty = false;
+const popAway = e => { const p = $('#pl-lpop'); if (p && !p.contains(e.target) && !e.target.closest('.bm,#pl-lbtn,#pl-ladd')) closePop(); }, popKey = e => { if (e.key == 'Escape') closePop(); };
+function openPop(anchor, html) {
+  closePop(); const p = document.createElement('div'); p.id = 'pl-lpop'; p.innerHTML = html; document.body.appendChild(p);
+  const r = anchor.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left)) + 'px'; p.style.top = (r.bottom + h + 8 > innerHeight && r.top > h + 8 ? r.top - h - 6 : r.bottom + 4) + 'px';
+  setTimeout(() => { document.addEventListener('pointerdown', popAway, true); document.addEventListener('keydown', popKey, true); }, 0); return p;
+}
+function newList(name, ids) { name = name.trim(); if (!name) { note('Give the list a name.'); return null; } if (S.lists.some(l => l.name.toLowerCase() == name.toLowerCase())) { note(`A list called "${name}" already exists.`); return null; } const l = { id: uid(), name, ids: [...new Set(ids || [])], updated: Date.now() }; S.lists.push(l); save(l); return l; }
+function listMenu(o, anchor) {
+  const draw = () => {
+    const p = openPop(anchor, `<h4>${esc(o.name)}</h4>${S.lists.map(l => `<label><input type="checkbox" data-l="${l.id}" ${l.ids.includes(o.id) ? 'checked' : ''}> ${esc(l.name)} <span class="dim">(${l.ids.length})</span></label>`).join('') || '<div class="msg" style="margin:0">No lists yet. Make the first one:</div>'}<div class="nw"><input type="text" id="lp-new" placeholder="New list name" maxlength="60"><button class="b" id="lp-add">Add</button></div>`);
+    $$('#pl-lpop input[data-l]').forEach(c => c.onchange = () => { const l = S.lists.find(x => x.id == c.dataset.l); l.ids = c.checked ? [...new Set([...l.ids, o.id])] : l.ids.filter(id => id != o.id); save(l); popDirty = true; paintListsFilter(); paintList(); $$('#pl-lpop input[data-l]').forEach(x => { const q = S.lists.find(z => z.id == x.dataset.l); x.parentNode.querySelector('.dim').textContent = `(${q.ids.length})`; }); });
+    const add = () => { const l = newList($('#lp-new').value, [o.id]); if (!l) return; popDirty = false; paintListsFilter(); paintList(); draw(); };
+    $('#lp-add').onclick = add; $('#lp-new').onkeydown = e => { if (e.key == 'Enter') add(); };
+  };
+  draw(); if (!S.lists.length) $('#lp-new').focus();
+}
+function bulkMenu(anchor) {
+  const ids = rows.map(o => o.id), n = ids.length;
+  const p = openPop(anchor, `<h4>Add ${n.toLocaleString()} shown object${n == 1 ? '' : 's'} to</h4>${S.lists.map(l => { const have = ids.filter(id => l.ids.includes(id)).length; return `<button class="b full" data-l="${l.id}">${esc(l.name)} <span class="dim">(${have ? have + ' already in it' : l.ids.length + ' now'})</span></button>`; }).join('')}<div class="nw"><input type="text" id="lp-new" placeholder="New list name" maxlength="60"><button class="b" id="lp-add">Create</button></div>`);
+  const done = (l, added) => { closePop(); paintListsFilter(); paintList(); note(`${added} object${added == 1 ? '' : 's'} added to "${l.name}".`); };
+  $$('#pl-lpop button[data-l]').forEach(b => b.onclick = () => { const l = S.lists.find(x => x.id == b.dataset.l), before = l.ids.length; l.ids = [...new Set([...l.ids, ...ids])]; save(l); done(l, l.ids.length - before); });
+  const add = () => { const l = newList($('#lp-new').value, ids); if (l) done(l, l.ids.length); };
+  $('#lp-add').onclick = add; $('#lp-new').onkeydown = e => { if (e.key == 'Enter') add(); };
+}
+function resolveNames(text) {   // names typed or pasted -> object ids; also the names that matched nothing
+  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), idx = new Map();
+  for (const o of objs) { for (const k of o.keys) if (!idx.has(k)) idx.set(k, o); const c = norm(o.common); if (c && !idx.has(c)) idx.set(c, o); const i = norm(o.id); if (!idx.has(i)) idx.set(i, o); }
+  const ok = [], bad = [];
+  for (const t of text.split(/[,;\n\r]+/).map(x => x.trim()).filter(Boolean)) { let o = idx.get(norm(t)) || idx.get(norm(t.replace(/^Messier\s*/i, 'M'))); if (!o && norm(t).length >= 4) { const q = norm(t), hit = objs.filter(x => norm(x.common).startsWith(q) || norm(x.common).includes(q)); if (hit.length == 1) o = hit[0]; } o ? ok.push(o.id) : bad.push(t); }
+  return { ids: [...new Set(ok)], bad };
+}
+function editLists() {
+  const m = $('#pl-modal'); let cur = S.lists[0]?.id || '';
+  m.innerHTML = `<div class="box"><h2>My lists</h2><p class="msg">Lists of targets you choose, such as &ldquo;my favorite targets&rdquo;. They are used as filters in the Planner and Reports, and are saved with your account like your locations. Objects are written as names: M31, NGC 7000, IC 1396 or a common name such as North America Nebula. Separate them with commas or new lines.</p>
+<div class="bt"><select id="ls-list" style="min-width:14rem"></select><button class="b" id="ls-new">New list</button><button class="b" id="ls-del">Delete list</button></div>
+<div class="g2"><label>Name<input id="ls-name" maxlength="60"></label></div>
+<label class="msg" style="display:block;margin:.5rem 0 .2rem">Objects (<span id="ls-n">0</span>)</label><textarea id="ls-txt" rows="9" style="width:100%;box-sizing:border-box;background:#04060c;border:1px solid var(--line);border-radius:3px;color:var(--ink);font:inherit;padding:.4rem;color-scheme:dark" spellcheck="false"></textarea>
+<div class="msg" id="ls-bad" style="color:#e5a54b"></div>
+<div class="bt"><button class="b" id="ls-save">Save list</button><button class="b" id="ls-copy">Copy as text</button><button class="b" id="ls-close">Close</button></div></div>`;
+  m.classList.add('open');
+  const byId = new Map(objs.map(o => [o.id, o])), txtOf = l => (l?.ids || []).map(id => byId.get(id)?.id || id).join(', ');
+  const fill = () => { const l = S.lists.find(x => x.id == cur); $('#ls-list').innerHTML = S.lists.length ? S.lists.map(x => `<option value="${x.id}" ${x.id == cur ? 'selected' : ''}>${esc(x.name)} (${x.ids.length})</option>`).join('') : '<option value="">No lists yet</option>'; $('#ls-name').value = l?.name || ''; $('#ls-txt').value = txtOf(l); $('#ls-n').textContent = l ? l.ids.length : 0; $('#ls-bad').textContent = ''; $('#ls-del').disabled = !l; };
+  fill();
+  $('#ls-list').onchange = e => { cur = e.target.value; fill(); };
+  $('#ls-new').onclick = () => { const name = prompt('Name of the new list:'); if (!name) return; const l = newList(name, []); if (!l) return; cur = l.id; fill(); paintListsFilter(); };
+  $('#ls-del').onclick = () => { const l = S.lists.find(x => x.id == cur); if (!l || !confirm(`Delete the list "${l.name}"? This also removes it from your account. The objects themselves are not affected.`)) return; S.lists = S.lists.filter(x => x.id != cur); S.deleted[cur] = Date.now(); save(); cur = S.lists[0]?.id || ''; fill(); paintListsFilter(); };
+  $('#ls-save').onclick = () => {
+    let l = S.lists.find(x => x.id == cur); const name = $('#ls-name').value.trim(), { ids, bad } = resolveNames($('#ls-txt').value);
+    if (!name) return note('Give the list a name.'); if (S.lists.some(x => x.id != cur && x.name.toLowerCase() == name.toLowerCase())) return note(`A list called "${name}" already exists.`);
+    if (!l) { l = newList(name, ids); if (!l) return; cur = l.id; } else { l.name = name; l.ids = ids; save(l); }
+    paintListsFilter(); fill(); $('#ls-bad').textContent = bad.length ? `${bad.length} name${bad.length == 1 ? ' was' : 's were'} not found and left out: ${bad.join(', ')}` : ''; note(`Saved "${l.name}" with ${l.ids.length} object${l.ids.length == 1 ? '' : 's'}.`);
+  };
+  $('#ls-copy').onclick = async () => { try { await navigator.clipboard.writeText($('#ls-txt').value); note('Copied.'); } catch { $('#ls-txt').select(); note('Press Ctrl+C or Cmd+C to copy.'); } };
+  $('#ls-close').onclick = () => { m.classList.remove('open'); paintListsFilter(); refilter(); };
 }
 function editFov() {
   const m = $('#pl-modal'), cur = fovSel();
@@ -960,13 +1044,13 @@ function paintYear() {
 }
 function refreshAll() {
   $('#pl-loc').innerHTML = sortedLocs().map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('') || '<option value="">(none yet)</option>'; $('#pl-loc').value = S.active || '';
-  $('#pl-edit').disabled = !loc(); fovMenu(); $('#pl-date').value = ''; sel = sel; recompute(); paintAuth();
+  $('#pl-edit').disabled = !loc(); fovMenu(); paintListsFilter(); $('#pl-date').value = ''; sel = sel; recompute(); paintAuth();
 }
 
 async function open() {
   build();
   if (!loaded) {
-    loaded = true; load();
+    loaded = true; load(); paintListsFilter();
     $('#pl-list').innerHTML = '<p class="msg">Loading the object catalogue...</p>';
     try {
       const [o, c] = await Promise.all([fetch('data/objects.json?v=' + VER).then(r => r.json()), fetch('catalog.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => [])]);

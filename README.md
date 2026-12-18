@@ -558,6 +558,17 @@ Views: Best of the chosen sites, Each site (one row per object and site), and Co
 
 Limits: up to 1,500 objects per report (narrow the filters if you see a message). With 100 or more objects every third night is sampled, which keeps it fast. Nothing about your sites is stored in the repo.
 
+## Custom lists (Planner)
+
+Make your own lists of targets, such as "my favorite targets", and use them as a filter. Lists are saved in your browser and in your own Google account (the same place as your locations and telescopes), so they sync between devices. They are never written into the public repo.
+
+- **Add or remove one object:** the star beside an object in the list, or the Lists button in the object's details, opens a menu with a checkbox for each list and a box to make a new list.
+- **Add many at once:** set your filters, then press "Add all N shown to a list" above the results. With one list ticked in the filters, "Remove all shown from ..." takes the shown objects out of it.
+- **Use a list as a filter:** the My lists block in the filters. Tick one or more lists to see objects in any of them, combined with all other filters. "Not in any custom list" shows objects you have not put in a list yet. Reports uses the same filters.
+- **Manage lists:** rename, delete, or edit a list as text (M31, NGC 7000, IC 1396), and copy it out as text.
+
+A list stores the objects as they are when you add them. It does not change when your filters or photos change. If you edit the same list on two devices before they sync, the newest edit of that list wins.
+
 ## Speed on desktop computers
 The Milky Way is drawn by the graphics card (WebGL), at the full resolution of your screen, so dragging and zooming stay smooth even in a large window. The page also redraws at most once per screen refresh however many mouse or trackpad events arrive, and it draws the constellation names with a thin dark outline instead of a blurred shadow, which is much cheaper. If a browser has no WebGL, or it fails, the page quietly falls back to the slower drawing on the processor, which is what older versions always used.
 - Add `?fps` to the address (for example `https://cosmos.ckyr.us/?fps`) to show a small readout of redraws per second, milliseconds per redraw and whether the Milky Way is drawn by the GPU or the CPU.

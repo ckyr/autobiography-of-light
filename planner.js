@@ -453,7 +453,7 @@ function refilter() {
     return true;
   };
   lastPred = pred; rows = objs.filter(o => pred(o));
-  if (window.Report && Report.stale) Report.stale();
+  if (window.PlannerReport && PlannerReport.stale) PlannerReport.stale();
   const by = { score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (b.st.use ? moonMain(b)[1].m : -99) - (a.st.use ? moonMain(a)[1].m : -99) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
   rows.sort(by);
   if (!q) rows = rows.filter(o => o.st.max > 0);
@@ -869,8 +869,8 @@ function setSub(v) {
   if (v == 'solar') loadSolar(); else { if (objs.length) recompute(); if (v == 'report') { repInit = true; loadReport(); } }
 }
 function loadReport() {
-  if (window.Report) return Report.render();
-  const sc = document.createElement('script'); sc.src = 'report.js?v=' + VER; sc.onload = () => Report.render(); sc.onerror = () => { $('#pl-rep').innerHTML = '<p class="msg">report.js could not be loaded.</p>'; }; document.head.appendChild(sc);
+  if (window.PlannerReport) return PlannerReport.render();
+  const sc = document.createElement('script'); sc.src = 'report.js?v=' + VER; sc.onload = () => PlannerReport.render(); sc.onerror = () => { $('#pl-rep').innerHTML = '<p class="msg">report.js could not be loaded.</p>'; }; document.head.appendChild(sc);
 }
 function loadSolar() {
   if (window.Solar) return Solar.render();

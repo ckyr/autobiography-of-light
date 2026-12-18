@@ -269,5 +269,5 @@ function render() {
   refreshNote(); paint();
 }
 function fillVs() { const ls = chosenLocs(), opt = v => ls.map(l => `<option value="${l.id}" ${l.id == v ? 'selected' : ''}>${esc(l.name)}</option>`).join(''); $('#rp-va').innerHTML = opt(O.va || ls[0]?.id); $('#rp-vb').innerHTML = opt(O.vb || ls[1]?.id || ls[0]?.id); if (!ls.some(l => l.id == O.va)) O.va = ls[0]?.id || ''; if (!ls.some(l => l.id == O.vb)) O.vb = ls[1]?.id || ls[0]?.id || ''; }
-window.Report = { render, stale() { if (built) { markStale(); refreshNote(); } } };
+window.PlannerReport = { render, stale() { if (built) { markStale(); refreshNote(); } } };
 })();

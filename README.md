@@ -554,7 +554,7 @@ Each cell is the usable hours on the best night of that month. It is not an aver
 
 Moon: the purple bar under a cell is the share of that month's nights the Moon spoils for the object. A hatched cell with a moon sign means the object is up but the Moon spoils every night. "Ignore" shows the hours without the Moon. Column heads show the new and full Moon day of each month.
 
-Views: Best of the chosen sites, Each site (one row per object and site), and Compare two sites (blue and orange show the difference). The season filter keeps objects with at least N months of at least H hours. CSV buttons save one row per object or one row per month. Print or PDF gives a light page.
+Views: Best of the chosen sites, Each site (one row per object and site), and Compare two sites (blue and orange show the difference). Calendar lists the top targets for each month and site, ranked by best-night hours (you choose how many, and whether a target appears only in its best month). Year: leave it empty to use the year in "Night of", or type another year; the Moon dates change from year to year. The season filter keeps objects with at least N months of at least H hours. CSV buttons save one row per object or one row per month. Print or PDF gives a light page.
 
 Limits: up to 1,500 objects per report (narrow the filters if you see a message). With 100 or more objects every third night is sampled, which keeps it fast. Nothing about your sites is stored in the repo.
 

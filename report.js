@@ -7,13 +7,25 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const P = () => window.Planner._rep;
 const MAXROWS = 1500, FK = ['ha', 'o3', 'lrgb'], FN = { ha: 'Ha/SII', o3: 'OIII', lrgb: 'LRGB' };
 const KEY = 'planner.rep';
-const DEF = { locs: null, moon: 'aware', mf: 'auto', nights: 'all', min: 1, sm: 0, sh: 2, scale: 'fixed', view: 'best', va: '', vb: '', sort: 'season' };
+const DEF = { locs: null, moon: 'aware', mf: 'auto', nights: 'all', min: 1, sm: 0, sh: 2, scale: 'fixed', view: 'best', va: '', vb: '', sort: 'season', year: 0, top: 5, once: true };
 let O = { ...DEF }, R = null, busy = false, built = false, staleOn = false, sortMonth = -1;
 try { Object.assign(O, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(O)); } catch { } };
 const esc = s => P().esc(s);
 
 const CSS = `
+#pl-rep .cal{border-collapse:separate;border-spacing:0;font-size:.8rem;width:100%}
+#pl-rep .cal th{position:sticky;top:0;background:#0a0f1c;padding:.35rem .5rem;text-align:left;border-bottom:1px solid var(--line);z-index:2}
+#pl-rep .cal td{vertical-align:top;padding:.35rem .5rem;border-bottom:1px solid var(--line);min-width:13rem}
+#pl-rep .cal td.mo{min-width:5.5rem;white-space:nowrap;font-weight:600;position:sticky;left:0;background:#0a0f1c;z-index:1}
+#pl-rep .cal td.mo small{display:block;font-weight:400;color:var(--dim)}
+#pl-rep .cal .it{display:flex;align-items:center;gap:.4rem;padding:.1rem 0;cursor:pointer;color:var(--ink)}
+#pl-rep .cal .it:hover .nm{text-decoration:underline}
+#pl-rep .cal .it i.sw{width:.7rem;height:.7rem;border-radius:2px;flex:none;display:inline-block}
+#pl-rep .cal .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pl-rep .cal .it b{font-weight:600;font-variant-numeric:tabular-nums}
+#pl-rep .cal .it .mm{width:.5rem;height:.5rem;border-radius:50%;background:#c3b1ff;flex:none}
+#pl-rep .cal .none{color:var(--dim)}
 #pl-rep{color:var(--ink)}#pl-rep h2{font:italic 1.4rem var(--serif);margin:0 0 .3rem}
 #pl-rep .rh{display:grid;gap:.6rem}
 #pl-rep .ro{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:end}
@@ -57,6 +69,7 @@ body>*:not(#planner){display:none!important}
 #planner .subtabs,#planner .top,#planner #pl-night,#planner .grid>.f,#planner #pl-tabs,#planner .msg a,#pl-rep .ro,#pl-rep .rbar,#pl-rep .stale,#pl-rep .prog,#pl-rep .rh>p{display:none!important}
 #planner .grid{display:block!important}#pl-rep .rw{max-height:none!important;overflow:visible!important;border:0;background:#fff}
 #pl-rep,#pl-rep h2{color:#000!important}
+#pl-rep .cal th,#pl-rep .cal td.mo{background:#fff!important;color:#000!important;position:static!important}#pl-rep .cal .it{color:#000!important}#pl-rep .cal td{min-width:0!important}
 #pl-rep .rt{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #pl-rep .rt th,#pl-rep .rt td.n,#pl-rep .rt tfoot td{position:static!important;background:#fff!important;color:#000!important;border-color:#bbb!important}
 #pl-rep .rt td.n a{color:#000!important}#pl-rep .rt td.n small,#pl-rep .rt td.l,#pl-rep .rt td.b{color:#444!important}
@@ -89,7 +102,7 @@ async function generate() {
   if (!list.length) return api.note('No objects match the filters on the left.');
   if (list.length > MAXROWS) return api.note(`That is ${list.length} objects. Narrow the filters to ${MAXROWS} or fewer (a type, a catalogue, a frame size or a magnitude) and try again.`);
   busy = true; staleOn = false; $('#rp-go').disabled = true; const pg = $('#rp-prog'); pg.style.display = 'block';
-  const year = api.year(), mode = api.mode(), S = api.S, cap = S.prefs.cap, minA = S.prefs.minAlt, [w0, w1] = api.winMin(), D = api.D, STEP = api.STEP;
+  const year = +O.year || api.year(), mode = api.mode(), S = api.S, cap = S.prefs.cap, minA = S.prefs.minAlt, [w0, w1] = api.winMin(), D = api.D, STEP = api.STEP;
   const step = list.length < 100 ? 1 : 3, frMax = O.nights == 'half' ? .5 : O.nights == 'quarter' ? .25 : 1.01;
   const res = { year, list, locs: locs.map(l => ({ id: l.id, name: l.name })), data: list.map(() => ({})), moonDates: [], mode, step, nightsUsed: O.nights, t0: Date.now() };
   for (const l of locs) list.forEach((o, i) => { res.data[i][l.id] = { G: new Float32Array(12), A: new Float32Array(36), M: new Float32Array(36).fill(99), dG: new Int8Array(12), dA: new Int8Array(36), NU: new Uint8Array(12), NOK: new Uint8Array(36) }; });
@@ -135,7 +148,7 @@ async function generate() {
     res.moonDates.push([nm > 0 && nm < dim - 1 ? nm + 1 : 0, fm > 0 && fm < dim - 1 ? fm + 1 : 0]);
   }
   res.secs = (performance.now() - t) / 1000; res.fov = api.fovSel ? api.fovSel() : null;
-  R = res; busy = false; pg.style.display = 'none'; $('#rp-prog-t').textContent = ''; $('#rp-go').disabled = false; api.recompute(); paint();
+  R = res; busy = false; pg.style.display = 'none'; $('#rp-prog-t').textContent = ''; $('#rp-go').disabled = false; api.recompute(); staleOn = false; refreshNote(); paint();
 }
 
 // ----- turning the stored numbers into the cells that are shown
@@ -183,6 +196,7 @@ const tip = (r, c, m) => {
 };
 function paint() {
   const out = $('#rp-out'), api = P(); if (!R) { out.innerHTML = `<div class="empty">Choose your filters on the left, then press <b>Generate report</b>.</div>`; return; }
+  if (O.view == 'cal') return paintCal(out);
   const rows = build(), MN = api.MONTHS, mx = O.scale == 'stretch' ? Math.max(1, ...rows.map(r => r.max)) : 12, diff = O.view == 'diff', each = O.view == 'each', aware = O.moon == 'aware';
   const head = `<tr><th class="n">Object</th>${each || diff ? '<th>Site</th>' : ''}${MN.map((m, i) => { const md = R.moonDates[i]; return `<th class="mh${sortMonth == i ? ' on' : ''}" data-m="${i}" title="Sort by ${m}. New Moon on the ${md[0] || '?'}, full Moon on the ${md[1] || '?'}">${m}<small>&#9679;${md[0] || ''} &#9675;${md[1] || ''}</small></th>`; }).join('')}<th>Best</th></tr>`;
   const frame = api.fovSel ? api.fovSel() : null, body = rows.map(r => {
@@ -209,10 +223,34 @@ function paint() {
   $$('#rp-out td.n a').forEach(a => a.onclick = () => api.pick(R.list[+a.dataset.k]));
 }
 
+function calData() {   // for each site and month, the top targets by best-night hours
+  const top = Math.max(1, Math.min(30, +O.top || 5)), out = R.locs.map(() => Array.from({ length: 12 }, () => []));
+  R.locs.forEach((l, li) => {
+    const per = [];
+    R.list.forEach((o, k) => { const cs = R.data[k][l.id]; if (!cs) return; const cells = Array.from({ length: 12 }, (_, m) => cell(o, cs, m)); const vals = cells.map(c => c.v), mx = Math.max(...vals); if (mx < O.min) return; per.push({ o, k, cells, bm: vals.indexOf(mx) }); });
+    for (let m = 0; m < 12; m++) {
+      const c = per.filter(x => x.cells[m].v >= O.min && (!O.once || x.bm == m)).sort((a, b) => b.cells[m].v - a.cells[m].v || b.cells[m].g - a.cells[m].g || a.k - b.k);
+      out[li][m] = c.slice(0, top).map(x => ({ o: x.o, k: x.k, c: x.cells[m] }));
+    }
+  });
+  return out;
+}
+function paintCal(out) {
+  const api = P(), MN = api.MONTHS, data = calData(), aware = O.moon == 'aware';
+  const head = `<tr><th>Month</th>${R.locs.map(l => `<th>${esc(l.name)}</th>`).join('')}</tr>`;
+  const body = MN.map((mn, m) => { const md = R.moonDates[m];
+    return `<tr><td class="mo">${mn}<small>&#9679;${md[0] || ''} &#9675;${md[1] || ''}</small></td>${R.locs.map((l, li) => { const it = data[li][m];
+      return `<td>${it.length ? it.map(x => { const [bg] = heat(x.c.v / 12); return `<div class="it" data-k="${x.k}" title="${esc(tip({ o: x.o }, { ...x.c, site: l.name }, m))}"><i class="sw" style="background:${bg}"></i><span class="nm">${esc(x.o.name)}</span>${aware && x.c.loss > .04 ? '<span class="mm"></span>' : ''}<b>${fmt(x.c.v)} h</b></div>`; }).join('') : '<span class="none">nothing reaches ' + fmt(O.min) + ' h</span>'}</td>`; }).join('')}</tr>`; }).join('');
+  const info = `${R.list.length} objects · ${R.year} · ${R.locs.length} site${R.locs.length > 1 ? 's' : ''} · top ${Math.max(1, Math.min(30, +O.top || 5))} by best-night hours${O.once ? ', each target only in its best month' : ''} · ${aware ? 'Moon-aware' : 'Moon ignored'}`;
+  out.innerHTML = `<div class="msg">${esc(info)}</div><div class="rw"><table class="cal"><thead>${head}</thead><tbody>${body}</tbody></table></div><div class="lg"><span>colour square: hours on the best night (same scale as the heat map)</span>${aware ? '<span><i class="mm" style="display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:#c3b1ff"></i> the Moon spoils more than a few of that month&rsquo;s nights</span>' : ''}<span>&#9679; new Moon, &#9675; full Moon (day of the month)</span></div>`;
+  $$('#rp-out .it').forEach(a => a.onclick = () => api.pick(R.list[+a.dataset.k]));
+}
+
 // ----- CSV
 function csv(rows) { return rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n') + '\r\n'; }
 function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function exportCsv(kind) {
+  if (kind == 'cal') { if (!R) return P().note('Generate the report first.'); const d = calData(), rows = [['month', 'site', 'rank', 'object', 'common_name', 'best_night_hours', 'moon_spoils_percent_of_nights']]; R.locs.forEach((l, li) => d[li].forEach((its, m) => its.forEach((x, i) => rows.push([P().MONTHS[m], l.name, i + 1, x.o.name, x.o.common || '', x.c.v.toFixed(1), Math.round(x.c.loss * 100)])))); return download(`planner-report-calendar-${R.year}.csv`, csv(rows)); }
   if (!R) return P().note('Generate the report first.'); const api = P(), MN = api.MONTHS, frame = api.fovSel(), aware = O.moon == 'aware';
   const info = o => [o.name, o.common || '', api.TYPES[o.type] || o.type, o.maj ? +o.maj.toFixed(1) : '', frame && o.maj ? Math.round(o.maj / (Math.min(frame.w, frame.h) * 60) * 100) : '', api.kindOf(o).toUpperCase(), o.shots.length ? 'yes' : 'no'];
   const I = ['object', 'common_name', 'type', 'size_arcmin', 'percent_of_frame', 'imaging_kind', 'photographed'];
@@ -245,27 +283,29 @@ function render() {
 <label>Moon filter<select id="rp-mf"><option value="auto">Automatic by object type</option><option value="ha">Ha/SII</option><option value="o3">OIII</option><option value="lrgb">LRGB</option></select></label>
 <label>Nights counted<select id="rp-nights"><option value="all">All nights</option><option value="half">Moon under 50% lit</option><option value="quarter">Moon under 25% lit</option></select></label>
 <label>Minimum hours<input type="number" id="rp-min" min="0" step="0.5"></label>
+<label>Year<input type="number" id="rp-year" min="1900" max="2200" step="1" placeholder="Night of"></label>
 <label>Season: at least<span style="display:flex;gap:.3rem;align-items:center"><input type="number" id="rp-sm" min="0" max="12"> months of <input type="number" id="rp-sh" min="0" step="0.5"> h</span></label>
 <label>Colours<select id="rp-scale"><option value="fixed">Fixed scale, 0 to 12 h</option><option value="stretch">Stretch to the data</option></select></label>
-<label>Rows<select id="rp-view"><option value="best">Best of the chosen sites</option><option value="each">One row for each site</option><option value="diff">Compare two sites</option></select></label>
+<label>Rows<select id="rp-view"><option value="best">Best of the chosen sites</option><option value="each">One row for each site</option><option value="diff">Compare two sites</option><option value="cal">Calendar: top targets per month</option></select></label>
+<label id="rp-ct" style="display:none">Calendar<span style="display:flex;gap:.3rem;align-items:center">top <input type="number" id="rp-top" min="1" max="30"> <label style="display:flex;gap:.25rem;align-items:center"><input type="checkbox" id="rp-once"> each target once</label></span></label>
 <label id="rp-vs" style="display:none">Compare<span style="display:flex;gap:.3rem"><select id="rp-va"></select><select id="rp-vb"></select></span></label>
 <label>Sort by<select id="rp-sort"><option value="season">Best month</option><option value="max">Most hours</option><option value="months">Longest season</option><option value="size">Size</option><option value="name">Name</option></select></label>
 </div>
-<div class="rbar"><button class="b go" id="rp-go">Generate report</button><span class="msg" id="rp-est" style="margin:0"></span><span style="flex:1"></span><button class="b" id="rp-cw">CSV: one row per object</button><button class="b" id="rp-cl">CSV: one row per month</button><button class="b" id="rp-pr">Print or PDF</button></div>
+<div class="rbar"><button class="b go" id="rp-go">Generate report</button><span class="msg" id="rp-est" style="margin:0"></span><span style="flex:1"></span><button class="b" id="rp-cw">CSV: one row per object</button><button class="b" id="rp-cl">CSV: one row per month</button><button class="b" id="rp-cc">CSV: calendar</button><button class="b" id="rp-pr">Print or PDF</button></div>
 <div class="stale" id="rp-stale"></div><div class="msg" id="rp-prog-t" style="margin:0"></div><div class="prog" id="rp-prog"><i id="rp-bar"></i></div></div><div id="rp-out"></div>`;
     const bind = (id, key, recompute) => { const e = $(id); e.value = O[key]; e.oninput = () => { O[key] = e.type == 'number' ? (e.value === '' ? 0 : +e.value) : e.value; save(); if (recompute) markStale(); else if (R) paint(); refreshNote(); }; };
-    bind('#rp-moon', 'moon', false); bind('#rp-mf', 'mf', false); bind('#rp-nights', 'nights', true); bind('#rp-min', 'min', false); bind('#rp-sm', 'sm', false); bind('#rp-sh', 'sh', false); bind('#rp-scale', 'scale', false); bind('#rp-sort', 'sort', false);
+    bind('#rp-moon', 'moon', false); bind('#rp-top', 'top', false); bind('#rp-year', 'year', true); $('#rp-year').value = O.year || ''; $('#rp-once').checked = !!O.once; $('#rp-once').onchange = e => { O.once = e.target.checked; save(); if (R) paint(); }; bind('#rp-mf', 'mf', false); bind('#rp-nights', 'nights', true); bind('#rp-min', 'min', false); bind('#rp-sm', 'sm', false); bind('#rp-sh', 'sh', false); bind('#rp-scale', 'scale', false); bind('#rp-sort', 'sort', false);
     $('#rp-sort').addEventListener('input', () => { sortMonth = -1; });
-    $('#rp-view').value = O.view; $('#rp-view').oninput = e => { O.view = e.target.value; $('#rp-vs').style.display = O.view == 'diff' ? '' : 'none'; save(); if (R) paint(); };
+    $('#rp-view').value = O.view; $('#rp-view').oninput = e => { O.view = e.target.value; $('#rp-vs').style.display = O.view == 'diff' ? '' : 'none'; $('#rp-ct').style.display = O.view == 'cal' ? '' : 'none'; save(); if (R) paint(); };
     $('#rp-va').oninput = e => { O.va = e.target.value; save(); if (R) paint(); }; $('#rp-vb').oninput = e => { O.vb = e.target.value; save(); if (R) paint(); };
-    $('#rp-go').onclick = generate; $('#rp-cw').onclick = () => exportCsv('wide'); $('#rp-cl').onclick = () => exportCsv('long'); $('#rp-pr').onclick = () => { if (!R) return api.note('Generate the report first.'); window.print(); };
+    $('#rp-go').onclick = generate; $('#rp-cw').onclick = () => exportCsv('wide'); $('#rp-cl').onclick = () => exportCsv('long'); $('#rp-cc').onclick = () => exportCsv('cal'); $('#rp-pr').onclick = () => { if (!R) return api.note('Generate the report first.'); window.print(); };
     $('#rp-fb').onclick = () => $('#pl-fbtn') && $('#pl-fbtn').click();
   }
   $('#rp-fb').style.display = innerWidth < 1100 ? '' : 'none';
   const locs = api.locs(); if (!O.locs) O.locs = locs.map(l => l.id);
   $('#rp-locs').innerHTML = locs.map(l => `<button class="chip" data-id="${l.id}" aria-pressed="${O.locs.includes(l.id)}">${esc(l.name)}</button>`).join('');
   $$('#rp-locs .chip').forEach(b => b.onclick = () => { const on = b.getAttribute('aria-pressed') != 'true'; b.setAttribute('aria-pressed', on); O.locs = $$('#rp-locs .chip').filter(x => x.getAttribute('aria-pressed') == 'true').map(x => x.dataset.id); save(); fillVs(); if (R) markStale(); refreshNote(); });
-  fillVs(); $('#rp-vs').style.display = O.view == 'diff' ? '' : 'none';
+  fillVs(); $('#rp-vs').style.display = O.view == 'diff' ? '' : 'none'; $('#rp-ct').style.display = O.view == 'cal' ? '' : 'none';
   refreshNote(); paint();
 }
 function fillVs() { const ls = chosenLocs(), opt = v => ls.map(l => `<option value="${l.id}" ${l.id == v ? 'selected' : ''}>${esc(l.name)}</option>`).join(''); $('#rp-va').innerHTML = opt(O.va || ls[0]?.id); $('#rp-vb').innerHTML = opt(O.vb || ls[1]?.id || ls[0]?.id); if (!ls.some(l => l.id == O.va)) O.va = ls[0]?.id || ''; if (!ls.some(l => l.id == O.vb)) O.vb = ls[1]?.id || ls[0]?.id || ''; }

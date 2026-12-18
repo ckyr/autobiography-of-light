@@ -163,15 +163,23 @@ const Sync = {
   async signIn() { try { await this.api.signInWithPopup(this.api.auth, new this.api.GoogleAuthProvider()); } catch (e) { note('Sign-in did not finish: ' + (e.code || e.message)); } },
   async signOut() { await this.api.signOut(this.api.auth); },
   ref() { return this.api.doc(this.api.db, 'plannerUsers', this.user.uid); },
-  async pull() {
-    try {
-      const snap = await this.api.getDoc(this.ref()), remote = snap.exists() ? JSON.parse(snap.data().data) : {};
-      Object.assign(S, merge(S, remote)); save(); await this.push(true); refreshAll();
-    } catch (e) { note('Could not read your saved locations: ' + (e.code || e.message)); }
+  // One routine for both reading and saving: read the cloud copy, merge it with this device's copy (newest edit of each item wins),
+  // keep the merged result here, and write to the cloud only if it differs from what the cloud already holds.
+  // This stops a device that has been open for a while from overwriting changes made on another device.
+  async sync(refresh) {
+    const canon = x => JSON.stringify(x, (k, v) => v && typeof v == 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(q => [q, v[q]])) : v);
+    const snap = await this.api.getDoc(this.ref()), remote = snap.exists() ? JSON.parse(snap.data().data) : {}, merged = merge(S, remote);
+    const changedHere = canon(merged) != canon(S), changedThere = canon(merged) != canon(remote);
+    if (changedHere) { Object.assign(S, merged); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }
+    if (changedThere) await this.api.setDoc(this.ref(), { data: JSON.stringify(S), updated: Date.now() });
+    return changedHere || refresh;
   },
-  async push(now) {
+  async pull() {
+    try { if (await this.sync(true)) refreshAll(); paintAuth(true); } catch (e) { note('Could not read your saved locations: ' + (e.code || e.message)); }
+  },
+  async push() {
     if (this.state != 'in') return;
-    try { await this.api.setDoc(this.ref(), { data: JSON.stringify(S), updated: Date.now() }); paintAuth(true); } catch (e) { note('Could not save to your account: ' + (e.code || e.message)); }
+    try { if (await this.sync(false)) refreshAll(); paintAuth(true); } catch (e) { note('Could not save to your account: ' + (e.code || e.message)); }
   }
 };
 

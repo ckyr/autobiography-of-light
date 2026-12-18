@@ -542,6 +542,22 @@ Your latitude and longitude are never written into any file of the website; they
 
 **Updating the object list.** `data/objects.json` is made by `python3 tools/build_objects.py` from OpenNGC (about 6,900 objects: nebulae, clusters, and galaxies that are bright or big enough to matter, with sizes, magnitudes, Messier and Caldwell numbers). It downloads OpenNGC once into `tools/openngc/`. Extra catalogues (Sharpless, Barnard) are read from CSV files in `tools/extra/` with the columns `id;name;type;ra_deg;dec_deg;mag;major_arcmin;minor_arcmin;constellation`; run the builder again after adding one. Positions are moved from the year 2000 to the date you are planning, and agree with the Astronomy Engine library to a few thousandths of a degree.
 
+## The Reports sub-tab (Planner)
+
+Reports answers "which of my targets can I shoot, in which month, from which site?" Open Planner, then Reports.
+
+1. Set the object filters (catalogue, type, size, frame fit, photographed or not). The Reports tab uses the same filters as Deep sky objects, except the best-month, hours and skip rules.
+2. Choose the sites (as many as you like), the Moon mode, and the other options.
+3. Press Generate report. Nothing is calculated until you do, and a yellow banner says when filters changed after the last run.
+
+Each cell is the usable hours on the best night of that month. It is not an average and not a monthly total. Hours follow your capture window, altitude limits, horizon and "Dark means" setting. The year is the one in "Night of".
+
+Moon: the purple bar under a cell is the share of that month's nights the Moon spoils for the object. A hatched cell with a moon sign means the object is up but the Moon spoils every night. "Ignore" shows the hours without the Moon. Column heads show the new and full Moon day of each month.
+
+Views: Best of the chosen sites, Each site (one row per object and site), and Compare two sites (blue and orange show the difference). The season filter keeps objects with at least N months of at least H hours. CSV buttons save one row per object or one row per month. Print or PDF gives a light page.
+
+Limits: up to 1,500 objects per report (narrow the filters if you see a message). With 100 or more objects every third night is sampled, which keeps it fast. Nothing about your sites is stored in the repo.
+
 ## Speed on desktop computers
 The Milky Way is drawn by the graphics card (WebGL), at the full resolution of your screen, so dragging and zooming stay smooth even in a large window. The page also redraws at most once per screen refresh however many mouse or trackpad events arrive, and it draws the constellation names with a thin dark outline instead of a blurred shadow, which is much cheaper. If a browser has no WebGL, or it fails, the page quietly falls back to the slower drawing on the processor, which is what older versions always used.
 - Add `?fps` to the address (for example `https://cosmos.ckyr.us/?fps`) to show a small readout of redraws per second, milliseconds per redraw and whether the Milky Way is drawn by the GPU or the CPU.

@@ -218,7 +218,8 @@ const CSS = `
 #planner #pl-night{max-width:1700px;margin-left:auto;margin-right:auto;box-sizing:border-box}#planner .subtabs{display:flex;gap:.4rem;max-width:1700px;margin:0 auto .9rem}
 #planner .subtabs button{background:none;border:1px solid var(--line);border-radius:3px;padding:.35rem .9rem;color:var(--dim);font:inherit;cursor:pointer}
 #planner .subtabs button[aria-current=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
-#planner[data-sub=solar] .ds,#planner[data-sub=solar] #pl-main{display:none}#planner[data-sub=deep] #pl-solar{display:none}
+#planner[data-sub=solar] .ds,#planner[data-sub=solar] #pl-main{display:none}#planner[data-sub=deep] #pl-solar,#planner[data-sub=report] #pl-solar{display:none}
+#pl-rep{display:none}#planner[data-sub=report] #pl-rep{display:block;grid-column:2/-1;min-width:0;max-width:100%;overflow:hidden}#planner[data-sub=report] .lc,#planner[data-sub=report] .rc{display:none!important}
 #planner .chips{display:flex;flex-wrap:wrap;gap:.3rem;margin:.25rem 0 .5rem}
 #planner .chip{background:none;border:1px solid var(--line);border-radius:12px;padding:.15rem .6rem;color:var(--dim);font:.78rem system-ui;cursor:pointer}
 #planner .chip[aria-pressed=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
@@ -230,7 +231,7 @@ const CSS = `
 #planner .wxb{display:flex;gap:.4rem .8rem;align-items:center;flex-wrap:wrap;margin-top:.6rem;font-size:.8rem}#planner .wxb label{display:flex;gap:.3rem;align-items:center;color:var(--dim)}
 #planner .wkl{display:grid;gap:.3rem}#planner .wk{display:flex;gap:.2rem .7rem;flex-wrap:wrap;align-items:baseline;text-align:left;background:#101830;border:1px solid var(--line);border-radius:3px;color:var(--ink);font:inherit;font-size:.78rem;padding:.35rem .5rem;cursor:pointer}#planner .wk.on{border-color:#6c7fb3}#planner .wk b{min-width:3.6rem}
 #planner .imgbox{position:relative;width:100%;max-width:420px;aspect-ratio:1;background:#0a0f1d;overflow:hidden;border-radius:3px;cursor:pointer}#planner .imgbox img{width:100%;height:100%;display:block}#planner .imgbox .fr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px solid #ffd34d;box-shadow:0 0 0 1px #0008;pointer-events:none}
-@media(max-width:1100px){#planner .grid{grid-template-columns:1fr}}
+@media(max-width:1100px){#planner .grid{grid-template-columns:1fr}#planner[data-sub=report] #pl-rep{grid-column:1/-1}}
 #pl-lh,#pl-tabs,#pl-fbk,#pl-fdone,#pl-tmbtn{display:none}
 @media(max-width:1099px){
 #planner{--hh:5.4rem}
@@ -238,7 +239,7 @@ const CSS = `
 #pl-lh{display:flex;gap:.4rem;position:sticky;top:0;z-index:4;background:var(--bg);padding:.2rem 0 .4rem}#pl-lh input{flex:1;min-width:0;height:2.4rem}#pl-lh .b{height:2.4rem;flex:none}
 #pl-tmbtn{display:inline-block}#planner .top .ds{display:none}#planner.tmo .top .ds{display:grid}
 #planner .grid{grid-template-columns:minmax(15rem,21rem) minmax(0,1fr);gap:.8rem}
-#planner .grid>.f{position:fixed;left:0;top:0;bottom:0;width:min(21rem,88vw);z-index:30;overflow:auto;background:#080d1a;border-right:1px solid var(--line);padding:.9rem .9rem 5rem;transform:translateX(-105%);transition:transform .2s;align-content:start}
+#planner .grid>.f{position:fixed;left:0;top:var(--hh);bottom:0;width:min(21rem,88vw);z-index:30;overflow:auto;background:#080d1a;border-right:1px solid var(--line);padding:.9rem .9rem 5rem;transform:translateX(-105%);transition:transform .2s;align-content:start}
 #planner.fo .grid>.f{transform:none}#planner.fo #pl-fbk{display:block;position:fixed;inset:0;z-index:29;background:#0009}
 #pl-fdone{display:block;position:sticky;top:0;z-index:2}
 #planner .lc,#planner .rc{position:sticky;top:var(--hh);max-height:calc(100dvh - var(--hh) - .6rem);overflow:auto;overscroll-behavior:contain}
@@ -251,6 +252,7 @@ const CSS = `
 #planner[data-tab=f] .lc,#planner[data-tab=f] #pl-wx,#planner[data-tab=f] #pl-detail,#planner[data-tab=l] .f,#planner[data-tab=l] #pl-detail,#planner[data-tab=t] .f,#planner[data-tab=t] .lc,#planner[data-tab=t] #pl-wx,#planner[data-tab=w] .f,#planner[data-tab=w] .lc,#planner[data-tab=w] #pl-detail{display:none}
 #pl-tabs{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:25;background:#070b16f5;border-top:1px solid var(--line);padding:.25rem .3rem calc(.25rem + env(safe-area-inset-bottom,0px));gap:.2rem}
 #planner[data-sub=solar] #pl-tabs{display:none}
+#planner[data-sub=report] #pl-tabs button[data-t=t],#planner[data-sub=report] #pl-tabs button[data-t=w]{display:none}#planner[data-sub=report][data-tab=f] #pl-rep{display:none}#planner[data-sub=report][data-tab=l] #pl-rep,#planner[data-sub=report][data-tab=t] #pl-rep,#planner[data-sub=report][data-tab=w] #pl-rep{display:block}#planner[data-sub=report][data-tab=t] .f,#planner[data-sub=report][data-tab=w] .f{display:none}
 #pl-tabs button{flex:1;background:none;border:0;color:var(--dim);font:inherit;font-size:.8rem;padding:.6rem 0;border-radius:4px;cursor:pointer}#pl-tabs button[aria-current=true]{color:var(--ink);background:#141c33}
 #planner .r .xa,#planner .r .xl{display:none}
 #planner .top{gap:.5rem .7rem}
@@ -266,7 +268,7 @@ function build() {
   const el = document.createElement('div'); el.id = 'pl-toast'; document.body.appendChild(el);
   const md = document.createElement('div'); md.id = 'pl-modal'; document.body.appendChild(md);
   $('#planner').innerHTML = `
-<div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button></div>
+<div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button><button class="pl-sub" data-s="report">Reports</button></div>
 <div class="top">
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
  <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon"></span>
@@ -309,6 +311,7 @@ function build() {
 </div>
 <div class="lc"><div id="pl-lh"><input type="search" id="pl-q2" placeholder="Find an object: M31, NGC 7000..." autocomplete="off" spellcheck="false"><button class="b" id="pl-fbtn">Filters</button></div><div id="pl-cmp"></div><div class="msg" id="pl-count"></div><div class="list" id="pl-list"></div></div>
 <div class="rc"><div id="pl-wx"></div><div id="pl-detail"></div></div>
+<div id="pl-rep"></div>
 </div>
 <div id="pl-fbk"></div>
 <div id="pl-tabs"><button data-t="f">Filters</button><button data-t="l" aria-current="true">List</button><button data-t="t">Target</button><button data-t="w">Weather</button></div>`;
@@ -422,6 +425,7 @@ function recompute() {
     o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, nup, I: mfr, msep: nup ? ssum / nup : 0, mmalt: nup ? asum / nup : -9, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5 };
   }
   cmpCompute(); paintCmp(); refilter();
+  if (sub == 'report' && !repInit) { repInit = true; loadReport(); }
 }
 const fovSel = () => S.fovs.find(f => f.id == $('#pl-fov').value);
 function refilter() {
@@ -433,7 +437,7 @@ function refilter() {
   { const X = fov ? Math.round(mosaicOf(fov).k * 100) : 200, lab = { mosaic: `Mosaic (90 to ${X}%)`, cover: `Fits or mosaic (10 to ${X}%)`, big: `Too big (over ${X}%)` }; for (const op of $$('#pl-fit option')) if (lab[op.value] && op.textContent != lab[op.value]) op.textContent = lab[op.value]; }
   scoreAll();
   if (mth !== '') { const k = monthKey(); if (mKey != k) { monthCalc(objs, k); mKey = k; } }
-  rows = objs.filter(o => {
+  const pred = (o, forReport) => {
     if (q && !(o.search.includes(q) || (qn && [...o.keys].some(k => k.toLowerCase() == qn || (qn.length > 2 && k.toLowerCase().startsWith(qn)))))) return false;
     if (cats.length && !cats.some(c => o.cats[c])) return false;
     if (types.length && !types.includes(o.typeGroup)) return false;
@@ -441,12 +445,15 @@ function refilter() {
     if (!isNaN(smin) && (o.maj == null || o.maj < smin)) return false;
     if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
     if (fit && fov && short) { if (o.maj == null) return false; const r = o.maj / short, mo = mosaicOf(fov), ok = o.maj <= mo.long && (o.min == null || o.min <= mo.short); if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9 && ok)) return false; if (fit == 'cover' && !(r >= .1 && ok)) return false; if (fit == 'small' && !(r < .1)) return false; if (fit == 'big' && ok) return false; if (fit == 'custom' && ((!isNaN(fmin) && r * 100 < fmin) || (!isNaN(fmax) && r * 100 > fmax))) return false; }
-    if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
+    if (forReport) return true;   // the report has its own hours and month rules
+    if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (eff(o) < hrs) return false;
     if (skip && o.st.hi > 0) return false;
     return true;
-  });
+  };
+  lastPred = pred; rows = objs.filter(o => pred(o));
+  if (window.Report && Report.stale) Report.stale();
   const by = { score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (b.st.use ? moonMain(b)[1].m : -99) - (a.st.use ? moonMain(a)[1].m : -99) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
   rows.sort(by);
   if (!q) rows = rows.filter(o => o.st.max > 0);
@@ -854,11 +861,16 @@ function setTab(t) {
 
 // ---------- order of locations, sub-tabs, other sites, the year chart
 const sortedLocs = () => [...S.locations].sort((a, b) => (a.ord ?? 1e9) - (b.ord ?? 1e9) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-let sub = (() => { try { return localStorage.getItem('planner.sub') == 'solar' ? 'solar' : 'deep'; } catch { return 'deep'; } })();
+let sub = (() => { try { const v = localStorage.getItem('planner.sub'); return v == 'solar' ? 'solar' : v == 'report' ? 'report' : 'deep'; } catch { return 'deep'; } })();
 function setSub(v) {
   sub = v; try { localStorage.setItem('planner.sub', v); } catch { }
   $('#planner').dataset.sub = v; $$('.pl-sub').forEach(b => b.setAttribute('aria-current', b.dataset.s == v));
-  if (v == 'solar') loadSolar(); else if (objs.length) recompute();
+  if (v == 'report' && innerWidth < 700 && tab != 'f') setTab('l');
+  if (v == 'solar') loadSolar(); else { if (objs.length) recompute(); if (v == 'report') { repInit = true; loadReport(); } }
+}
+function loadReport() {
+  if (window.Report) return Report.render();
+  const sc = document.createElement('script'); sc.src = 'report.js?v=' + VER; sc.onload = () => Report.render(); sc.onerror = () => { $('#pl-rep').innerHTML = '<p class="msg">report.js could not be loaded.</p>'; }; document.head.appendChild(sc);
 }
 function loadSolar() {
   if (window.Solar) return Solar.render();
@@ -876,7 +888,7 @@ function editOrder() {
   draw(); m.classList.add('open');
 }
 // usable hours at the other sites you ticked, for the same night and the same filters
-let cmpLocs = [];
+let cmpLocs = [], lastPred = null, repInit = false;
 const eff = o => cmpLocs.length ? o.best : o.st.use;
 function winMin() { const f = $('#pl-from').value, t = $('#pl-to').value; return [f ? +f.slice(0, 2) * 60 + +f.slice(3, 5) : null, t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : null]; }
 function cmpCompute() {
@@ -965,5 +977,5 @@ async function open() {
     refreshAll();
   } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
 }
-window.Planner = { open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _moon: moonIllum, _moonEq: moonEq, _ctx: () => ({ L: loc(), ds: $('#pl-date').value || (loc() ? todayAt(loc().tz) : ''), hzAt, S }), _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
+window.Planner = { _rep: { S, get objs() { return objs; }, get pred() { return lastPred; }, loc, locs: sortedLocs, nightFor, lstDeg, moonTrack, moonChk, kindOf, precess, hzAt, STEP, D, clamp, minutesOf, winMin, mosaicOf, fovSel, TYPES, MONTHS, esc, note, todayAt, moonIllum, clock, recompute, refilter, pick: o => { setSub('deep'); pick(o); }, mode: () => $('#pl-mode').value, year: () => +($('#pl-date').value || todayAt(loc().tz)).slice(0, 4), photoOf: o => o.shots[0] ? o.shots[0].id : null, ver: VER }, open, _sync: Sync, _refresh: () => refreshAll(), _api: { altAz, lstDeg, sunEq, precessPoint }, _moon: moonIllum, _moonEq: moonEq, _ctx: () => ({ L: loc(), ds: $('#pl-date').value || (loc() ? todayAt(loc().tz) : ''), hzAt, S }), _lst: lstDeg, _precess: precess, _merge: merge, _parseHorizon: parseHorizon, _nightFor: nightFor, _altAz: altAz, _state: () => ({ S, objs, rows, night }) };
 })();

@@ -272,7 +272,9 @@ const CSS = `
 }
 @media(max-height:520px) and (min-width:700px) and (max-width:1099px){#planner{--hh:3.8rem}#planner .wx .wxs{display:none}#planner .top{margin-bottom:.4rem}}
 
-@media(max-width:760px){#planner{padding-top:7.2rem!important}}`;
+@media(max-width:760px){#planner{padding-top:7.2rem!important}}
+/* the night settings (Dark means, Capture window) are always shown, at every width; they wrap onto more rows when the screen is narrow */
+#planner #pl-tmbtn{display:none!important}#planner .top .ds{display:grid!important;min-width:0;max-width:100%}#planner .top .ds>span{flex-wrap:wrap}#planner .top .ds select{max-width:100%;min-width:0}`;
 function note(t) { const e = $('#pl-toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(note.t); note.t = setTimeout(() => e.style.display = 'none', 5000); }
 
 function build() {

@@ -318,11 +318,11 @@ function build() {
  <div class="row">Altitude limit <input type="number" id="pl-cap" min="30" max="90"> °</div>
  <div class="row">Minimum altitude <input type="number" id="pl-minalt" min="0" max="60"> °</div>
  <label class="chk"><input type="checkbox" id="pl-skip"> Leave out objects that pass above the limit</label>
- <h3>Moon</h3>
- <label class="chk" title="Hide targets for which the Moon makes this filter red on the chosen night, over your capture window"><input type="checkbox" class="pl-mf" value="lrgb"> Hide if red for broadband (LRGB)</label>
- <label class="chk"><input type="checkbox" class="pl-mf" value="o3"> Hide if red for OIII</label>
- <label class="chk"><input type="checkbox" class="pl-mf" value="ha"> Hide if red for Ha/SII</label>
- <label class="chk" title="A ticked filter then only applies to targets it suits: broadband to galaxies and clusters, OIII and Ha/SII to nebulae, all three to targets that can be shot either way"><input type="checkbox" id="pl-msuit"> Only for filters that suit the target</label>
+ <h3>Moon is OK for</h3>
+ <label class="chk" title="Show only targets whose mark for this filter is a green tick on the chosen night, over your capture window"><input type="checkbox" class="pl-mf" value="lrgb"> Broadband (LRGB)</label>
+ <label class="chk" title="Show only targets whose OIII mark is a green tick"><input type="checkbox" class="pl-mf" value="o3"> OIII</label>
+ <label class="chk" title="Show only targets whose Ha/SII mark is a green tick"><input type="checkbox" class="pl-mf" value="ha"> Ha/SII</label>
+ <label class="chk" title="A ticked filter then only counts for targets it suits: broadband for galaxies and clusters, OIII and Ha/SII for nebulae, all three for targets that can be shot either way"><input type="checkbox" id="pl-msuit"> Only the filters that suit the target</label>
  <h3>Sort by</h3>
  <select id="pl-sort"><option value="score">Best overall score</option><option value="hours">Most usable hours</option><option value="moon">Least Moon impact</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
  <details id="pl-wd" style="margin-top:.5rem"><summary style="cursor:pointer;color:var(--dim)">Score weights</summary><div class="msg" style="margin:.3rem 0">How much each factor counts in the overall score. Only the proportions matter; a factor with no data for an object is left out for that object.</div>${FACT.map(([k, n]) => `<div class="row">${n} <input type="number" class="pl-w" data-k="${k}" min="0" max="100" step="5"></div>`).join('')}<button class="b" id="pl-wreset">Default weights</button></details>

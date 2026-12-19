@@ -524,7 +524,7 @@ function refilter() {
     if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
     if (fit && fov && short) { if (o.maj == null) return false; const r = o.maj / short, mo = mosaicOf(fov), ok = o.maj <= mo.long && (o.min == null || o.min <= mo.short); if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9 && ok)) return false; if (fit == 'cover' && !(r >= .1 && ok)) return false; if (fit == 'small' && !(r < .1)) return false; if (fit == 'big' && ok) return false; if (fit == 'custom' && ((!isNaN(fmin) && r * 100 < fmin) || (!isNaN(fmax) && r * 100 > fmax))) return false; }
     if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
-    if (ease !== '') { const z = easeOf(o); if (z ? z.lvl > +ease : !eznd) return false; }
+    { const z = easeOf(o); if (!z && !eznd) return false; if (ease !== '' && z && z.lvl > +ease) return false; }   // no brightness data: dropped when the box is unticked, whatever the ease filter says
     if (forReport) return true;   // the report has its own hours and month rules
     if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (eff(o) < hrs) return false;

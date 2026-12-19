@@ -190,7 +190,7 @@ const CSS = `
 #planner input,#planner select,#planner button.b{background:var(--pl-card);border:1px solid var(--line);border-radius:3px;padding:.3rem .5rem;color:var(--ink);font:inherit;color-scheme:dark}
 #planner input[type=checkbox]{padding:0;accent-color:#9db4ff}#planner input[type=range]{padding:0;accent-color:#9db4ff;width:100%}
 #planner button.b{cursor:pointer}#planner button.b:hover{border-color:#6c7fb3}
-#planner .top{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:flex-end;max-width:1700px;margin:0 auto 1rem}
+#planner .top{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;align-items:flex-end;max-width:1700px;margin:0 auto .5rem}
 #planner .top label,#planner .f label{display:grid;gap:.15rem;color:var(--dim);font-size:.8rem}
 #planner .top input,#planner .top select,#planner .top button.b{box-sizing:border-box;height:2.15rem;padding-top:0;padding-bottom:0;line-height:1.2;font-size:.9rem}#planner .top input[type=date],#planner .top input[type=time]{min-width:0}#planner .top label>span{align-items:center}#planner .top .msg{display:flex;align-items:center;height:2.15rem;margin:0;padding:0}#planner .top .auth{display:flex;align-items:center;min-height:2.15rem}
 #planner .grid{display:grid;grid-template-columns:minmax(0,15.5rem) minmax(17rem,27rem) 1fr;gap:1.2rem;max-width:1700px;margin:0 auto;align-items:start}
@@ -228,7 +228,7 @@ const CSS = `
 #pl-modal h2{font:italic 1.3rem var(--serif);margin:0 0 .6rem}#pl-modal .msg{color:var(--dim);font-size:.82rem;margin:.3rem 0}
 #pl-toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);z-index:12;background:#0a0f1df5;border:1px solid #2a3557;border-radius:4px;padding:.4rem .8rem;color:var(--ink);font-size:.85rem;display:none;max-width:90vw}
 #planner .f>*{min-width:0}#planner input[type=search]{width:100%;min-width:0}
-#planner #pl-night{max-width:1700px;margin-left:auto;margin-right:auto;box-sizing:border-box}#planner .subtabs{display:flex;gap:.4rem;max-width:1700px;margin:0 auto .9rem}
+#planner #pl-night{max-width:1700px;margin-left:auto;margin-right:auto;box-sizing:border-box}#planner .subtabs{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;max-width:1700px;margin:0 auto .9rem}#planner .subtabs .auth button{border:0;background:none;padding:0;color:var(--dim);text-decoration:underline}#planner .subtabs .auth{flex:1 1 auto;justify-content:flex-end;text-align:right;min-width:0;white-space:nowrap}@media(max-width:560px){#planner .subtabs .auth{flex-basis:100%;justify-content:flex-start;white-space:normal;margin-left:0}}
 #planner .subtabs button{background:none;border:1px solid var(--line);border-radius:3px;padding:.35rem .9rem;color:var(--dim);font:inherit;cursor:pointer}
 #planner .subtabs button[aria-current=true]{color:var(--ink);border-color:#9db4ff;background:#0e1527}
 #planner[data-sub=solar] .ds,#planner[data-sub=solar] #pl-main{display:none}#planner[data-sub=deep] #pl-solar,#planner[data-sub=report] #pl-solar{display:none}
@@ -281,14 +281,13 @@ function build() {
   const el = document.createElement('div'); el.id = 'pl-toast'; document.body.appendChild(el);
   const md = document.createElement('div'); md.id = 'pl-modal'; document.body.appendChild(md);
   $('#planner').innerHTML = `
-<div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button><button class="pl-sub" data-s="report">Reports</button></div>
+<div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button><button class="pl-sub" data-s="report">Reports</button><div class="auth" id="pl-auth"></div></div>
 <div class="top">
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
  <label>Night of<span style="display:flex;gap:.3rem"><input type="date" id="pl-date"><button class="b" id="pl-today" title="Go to tonight at this location">Today</button></span></label><span class="msg" id="pl-moon"></span>
 <button class="b" id="pl-tmbtn">Night settings</button>
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
  <label class="ds" title="Only the hours inside this window count as usable, so hours, scores and the order of the list follow it">Capture window<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> to <input type="time" id="pl-to"><button class="b" id="pl-wxwin" title="Fill in the clear stretch from the weather forecast">Clear hours</button><button class="b" id="pl-wxall" title="Remove the window">Whole night</button></span></label>
- <div class="auth" id="pl-auth"></div>
 </div>
 <div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>
 <p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Weather forecast: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a> (CC BY 4.0), loaded by your browser with your location rounded to 0.01&deg;. Sky pictures: DSS2 colour from CDS Strasbourg via hips2fits (credit: STScI/DSS, ESO, CDS). Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Lynds' Catalogue of Dark Nebulae (LDN): B. T. Lynds 1962, CDS catalogue VII/7A, as served by NASA HEASARC. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;

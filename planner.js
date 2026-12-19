@@ -284,7 +284,7 @@ function build() {
 <div class="subtabs"><button class="pl-sub" data-s="deep">Deep sky objects</button><button class="pl-sub" data-s="solar">Moon and planets</button><button class="pl-sub" data-s="report">Reports</button></div>
 <div class="top">
  <label>Location<span style="display:flex;gap:.3rem"><select id="pl-loc"></select><button class="b" id="pl-edit">Edit</button><button class="b" id="pl-new">New</button><button class="b" id="pl-order">Order</button></span></label>
- <label>Night of<input type="date" id="pl-date"></label><span class="msg" id="pl-moon"></span>
+ <label>Night of<span style="display:flex;gap:.3rem"><input type="date" id="pl-date"><button class="b" id="pl-today" title="Go to tonight at this location">Today</button></span></label><span class="msg" id="pl-moon"></span>
 <button class="b" id="pl-tmbtn">Night settings</button>
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
  <label class="ds" title="Only the hours inside this window count as usable, so hours, scores and the order of the list follow it">Capture window<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> to <input type="time" id="pl-to"><button class="b" id="pl-wxwin" title="Fill in the clear stretch from the weather forecast">Clear hours</button><button class="b" id="pl-wxall" title="Remove the window">Whole night</button></span></label>
@@ -347,6 +347,7 @@ function build() {
   $('#pl-loc').onchange = e => { S.active = e.target.value; save(); recompute(); };
   $('#pl-fovedit').onclick = editFov;
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
+  $('#pl-today').onclick = () => { const L = loc(); if (!L) return; $('#pl-date').value = todayAt(L.tz); $('#pl-date').oninput(); };
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
   paintListsFilter(); $('#pl-lman').onclick = editLists;

@@ -318,6 +318,11 @@ function build() {
  <div class="row">Altitude limit <input type="number" id="pl-cap" min="30" max="90"> °</div>
  <div class="row">Minimum altitude <input type="number" id="pl-minalt" min="0" max="60"> °</div>
  <label class="chk"><input type="checkbox" id="pl-skip"> Leave out objects that pass above the limit</label>
+ <h3>Moon</h3>
+ <label class="chk" title="Hide targets for which the Moon makes this filter red on the chosen night, over your capture window"><input type="checkbox" class="pl-mf" value="lrgb"> Hide if red for broadband (LRGB)</label>
+ <label class="chk"><input type="checkbox" class="pl-mf" value="o3"> Hide if red for OIII</label>
+ <label class="chk"><input type="checkbox" class="pl-mf" value="ha"> Hide if red for Ha/SII</label>
+ <label class="chk" title="A ticked filter then only applies to targets it suits: broadband to galaxies and clusters, OIII and Ha/SII to nebulae, all three to targets that can be shot either way"><input type="checkbox" id="pl-msuit"> Only for filters that suit the target</label>
  <h3>Sort by</h3>
  <select id="pl-sort"><option value="score">Best overall score</option><option value="hours">Most usable hours</option><option value="moon">Least Moon impact</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
  <details id="pl-wd" style="margin-top:.5rem"><summary style="cursor:pointer;color:var(--dim)">Score weights</summary><div class="msg" style="margin:.3rem 0">How much each factor counts in the overall score. Only the proportions matter; a factor with no data for an object is left out for that object.</div>${FACT.map(([k, n]) => `<div class="row">${n} <input type="number" class="pl-w" data-k="${k}" min="0" max="100" step="5"></div>`).join('')}<button class="b" id="pl-wreset">Default weights</button></details>
@@ -348,6 +353,7 @@ function build() {
   $('#pl-loc').onchange = e => { S.active = e.target.value; save(); recompute(); };
   $('#pl-fovedit').onclick = editFov;
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
+  $$('.pl-mf,#pl-msuit').forEach(c => c.oninput = () => { shown = 300; refilter(); });
   $('#pl-today').onclick = () => { const L = loc(); if (!L) return; $('#pl-date').value = todayAt(L.tz); $('#pl-date').oninput(); };
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
@@ -358,7 +364,7 @@ function build() {
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
   $('#pl-wreset').onclick = () => { S.prefs = { ...S.prefs, weights: { ...W0 } }; S.prefsAt = Date.now(); save(); paintW(); refilter(); };
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
-  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list,.pl-mf,#pl-msuit').forEach(c => c.checked = false); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
   $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
@@ -454,6 +460,7 @@ function refilter() {
   { const X = fov ? Math.round(mosaicOf(fov).k * 100) : 200, lab = { mosaic: `Mosaic (90 to ${X}%)`, cover: `Fits or mosaic (10 to ${X}%)`, big: `Too big (over ${X}%)` }; for (const op of $$('#pl-fit option')) if (lab[op.value] && op.textContent != lab[op.value]) op.textContent = lab[op.value]; }
   scoreAll();
   if (mth !== '') { const k = monthKey(); if (mKey != k) { monthCalc(objs, k); mKey = k; } }
+  const mflt = $$('.pl-mf:checked').map(c => c.value), msuit = !!$('#pl-msuit')?.checked;
   const lsel = $$('.pl-list:checked').map(c => c.value), lsets = new Map(S.lists.map(l => [l.id, new Set(l.ids)])), inAny = new Set(S.lists.flatMap(l => l.ids));
   const pred = (o, forReport) => {
     if (q && !(o.search.includes(q) || (qn && [...o.keys].some(k => k.toLowerCase() == qn || (qn.length > 2 && k.toLowerCase().startsWith(qn)))))) return false;
@@ -468,6 +475,7 @@ function refilter() {
     if (forReport) return true;   // the report has its own hours and month rules
     if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (eff(o) < hrs) return false;
+    if (mflt.length) { const c = moonChk(o.st), k = kindOf(o), suits = f => !msuit || k == 'dual' || (k == 'bb' ? f == 'lrgb' : f != 'lrgb'); if (mflt.some(f => suits(f) && !c[f].ok)) return false; }
     if (skip && o.st.hi > 0) return false;
     return true;
   };

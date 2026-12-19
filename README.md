@@ -569,6 +569,10 @@ Make your own lists of targets, such as "my favorite targets", and use them as a
 
 A list stores the objects as they are when you add them. It does not change when your filters or photos change. If you edit the same list on two devices before they sync, the newest edit of that list wins.
 
+## Moon filter (Planner)
+
+In the filters, the Moon block hides targets that are red for the filters you tick (broadband LRGB, OIII, Ha/SII) on the chosen night, over your capture window. It uses the same Moon rule as the coloured marks in each row, so a hidden target is one that would show a red cross for a ticked filter. Yellow ("fair") targets are kept. "Only for filters that suit the target" makes a ticked filter apply only to targets it suits: broadband to galaxies and clusters, OIII and Ha/SII to nebulae, and all three to targets that can be shot either way. The filter uses the active location's Moon data and does not apply to Reports, which has its own Moon settings.
+
 ## Speed on desktop computers
 The Milky Way is drawn by the graphics card (WebGL), at the full resolution of your screen, so dragging and zooming stay smooth even in a large window. The page also redraws at most once per screen refresh however many mouse or trackpad events arrive, and it draws the constellation names with a thin dark outline instead of a blurred shadow, which is much cheaper. If a browser has no WebGL, or it fails, the page quietly falls back to the slower drawing on the processor, which is what older versions always used.
 - Add `?fps` to the address (for example `https://cosmos.ckyr.us/?fps`) to show a small readout of redraws per second, milliseconds per redraw and whether the Milky Way is drawn by the GPU or the CPU.

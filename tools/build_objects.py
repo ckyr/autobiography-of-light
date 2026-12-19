@@ -99,6 +99,19 @@ def add_sharpless(out):
             out.append([f"Sh 2-{n}", nm, "HII", round(ra, 4), round(dec, 4), None, float(d), float(d) if form == 1 else None, None, None, None, cname(ra, dec), sid]); added += 1
     print(f"  Sharpless: {linked} linked to existing objects, {added} added as new objects")
 
+def fix_messier(out):
+    """OpenNGC leaves out three Messier objects: M40 (the double star Winnecke 4), M73 (the four-star asterism NGC 6994) and M102 (usually taken to be NGC 5866).
+    They are added here so the Messier catalogue is complete at 110."""
+    have = {r[9] for r in out if r[9]}
+    for r in out:
+        if r[0] == "NGC 5866" and not r[9] and 102 not in have:
+            r[9] = 102
+    if 40 not in have:
+        out.append(["Winnecke 4", "", "*Ass", 185.5521, 58.0831, 8.4, 0.9, 0.9, 90.0, 40, None, "UMa", ""])
+    if 73 not in have:
+        out.append(["NGC 6994", "", "*Ass", 314.725, -12.6333, 9.0, 2.8, 2.8, 90.0, 73, None, "Aqr", ""])
+
+
 def add_ldn(out):
     """Lynds dark nebulae (LDN, HEASARC copy of CDS VII/7A): clouds of at least 0.02 square degrees, plus every cloud with a Barnard number.
     A cloud that sits on an existing dark nebula (for example a Barnard object from OpenNGC) is added to it as an extra name; the rest become new objects."""
@@ -167,6 +180,7 @@ def main():
             out.append(rec)
     add_sharpless(out)
     add_ldn(out)
+    fix_messier(out)
     extra = Path(__file__).resolve().parent / "extra"
     if extra.exists():
         for f in sorted(extra.glob("*.csv")):

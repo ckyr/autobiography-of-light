@@ -569,9 +569,15 @@ Make your own lists of targets, such as "my favorite targets", and use them as a
 
 A list stores the objects as they are when you add them. It does not change when your filters or photos change. If you edit the same list on two devices before they sync, the newest edit of that list wins.
 
-## Moon filter (Planner)
+## Imaging type, Moon filter and filter counts (Planner)
 
-In the filters, "Moon is OK for" shows only the targets whose mark for each ticked filter (broadband LRGB, OIII, Ha/SII) is a green tick on the chosen night, over your capture window. These are the same green ticks and red crosses shown in each row. "Only the filters that suit the target" makes a ticked filter count only for targets it suits: broadband for galaxies and clusters, OIII and Ha/SII for nebulae, and all three for targets that can be shot either way. The filter uses the active location's Moon data and does not apply to Reports, which has its own Moon settings.
+**Imaging type** keeps only broadband targets (galaxies, clusters, reflection and dark nebulae), narrowband targets (emission nebulae, HII regions, supernova remnants, planetary nebulae), or targets that can be shot either way (clusters with nebulosity, general nebulae). "All target types" ticks or clears the three boxes together. With none ticked, nothing is excluded.
+
+**Moon is OK for** removes only the targets for which the Moon turns a ticked filter (broadband LRGB, OIII, Ha/SII) red on the chosen night, over your capture window. These are the red crosses in each row. Green ticks, including borderline ones, are kept. It uses the active location's Moon data and does not apply to Reports, which has its own Moon settings. To see only targets that suit the way you shoot, combine it with Imaging type (for example Narrowband plus OIII and Ha/SII).
+
+**Counts** beside each catalogue and type show how many of its objects match all the other filters, out of all the objects in it (for example 80 / 110 for Messier).
+
+The Messier catalogue is complete at 110: M40, M73 and M102 (NGC 5866) are added by `tools/build_objects.py`.
 
 ## Speed on desktop computers
 The Milky Way is drawn by the graphics card (WebGL), at the full resolution of your screen, so dragging and zooming stay smooth even in a large window. The page also redraws at most once per screen refresh however many mouse or trackpad events arrive, and it draws the constellation names with a thin dark outline instead of a blurred shadow, which is much cheaper. If a browser has no WebGL, or it fails, the page quietly falls back to the slower drawing on the processor, which is what older versions always used.

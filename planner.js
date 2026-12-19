@@ -74,40 +74,48 @@ const c01 = x => Math.max(0, Math.min(1, x));
 const SQM = [null, 22.0, 21.9, 21.8, 21.4, 20.9, 20.0, 19.2, 18.6, 18.0], SQM_REF = 21.4;   // sky brightness (mag per square arcsecond) for Bortle 1 to 9; the scale below is for Bortle 4
 const EZ_NAMES = ['Easy', 'Moderate', 'Challenging', 'Very hard', 'Out of reach'], EZ_CUT = [22.0, 23.2, 24.2, 25.2], EZ_COL = ['#58c784', '#a8d26a', '#e8c24a', '#e8894a', '#c9605c'];
 const EZ_BONUS = { bb: 0, nb: 2.0, dual: 1.0 }, EZ_SKY = { bb: .4, nb: .15, dual: .3 };   // narrowband filters make a target easier, and make it much less sensitive to light pollution
-let EZ = { sqm: null, sens: 0, cal: null, ver: 0, key: '' };
+let EZ = { sqm: null, man: 0, mnb: 0, cal: null, ver: 0, key: '' };
 const isStar = o => o.type == 'OCl' || o.type == 'GCl' || o.type == '*Ass';   // star clusters are resolved into stars, so they are judged by their magnitude and not by surface brightness
 function easeAdj(o, sqm) { if (isStar(o)) return o.mag == null ? null : EZ_CUT[0] + (o.mag - 9) * .75; const sb = sbOf(o); if (sb == null) return null; const k = kindOf(o); return sb - EZ_BONUS[k] + (sqm != null ? EZ_SKY[k] * (SQM_REF - sqm) : 0); }
 function easeOf(o) {
   if (o._ezv === EZ.ver) return o._ez;
   const a = easeAdj(o, EZ.sqm); let z = null;
-  if (a != null) { const st = isStar(o), e = st ? a : a - EZ.sens, i = EZ_CUT.findIndex(c => e <= c); z = { sb: st ? null : sbOf(o), star: st, a, e, lvl: i < 0 ? 4 : i }; }
+  if (a != null) { const st = isStar(o), e = st ? a : a - sensOf(o), i = EZ_CUT.findIndex(c => e <= c); z = { sb: st ? null : sbOf(o), star: st, a, e, lvl: i < 0 ? 4 : i }; }
   o._ezv = EZ.ver; o._ez = z; return z;
 }
 // your reach, from your own photos: the faintest (adjusted) surface brightness you have captured, scaled to a 4 hour exposure; 80th percentile so one lucky photo does not set it
+const sqmOf = b => { b = Math.max(1, Math.min(9, b)); const i = Math.floor(b), f = b - i; return SQM[i] + (i < 9 ? (SQM[i + 1] - SQM[i]) * f : 0); };
+const grpOf = o => kindOf(o) == 'bb' ? 'bb' : 'nb';
+const sensOf = o => (EZ.cal?.g[grpOf(o)]?.sens ?? 0) + EZ.man + (grpOf(o) == 'nb' ? EZ.mnb : 0);   // what your photos suggest, plus the adjustments typed in the telescope settings
+// your reach, from your own photos, worked out separately for broadband targets (galaxies, clusters, reflection nebulae) and for narrowband ones (emission nebulae, remnants, planetaries).
+// For each group it is the faintest (adjusted) target you have captured, scaled to a 4 hour exposure, and that target is placed at the top of "Challenging": everything you have already captured is therefore doable.
 function calibrate(fov) {
   const nm = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), fn = nm(fov?.name), has = (a, b) => a && b && (a == b || a.includes(b) || b.includes(a));
+  const Dsel = +fov?.ap > 0 ? +fov.ap : 0, apOf = t => { const f = S.fovs.find(f => +f.ap > 0 && has(nm(f.name), nm(t))); return f ? +f.ap : 0; };
   const take = pf => {
-    const v = [];
+    const v = { bb: [], nb: [], ad: 0 };
     for (const o of objs) {
       if (!o.keyShots || !o.keyShots.length || isStar(o) || sbOf(o) == null) continue;
       let best = null; for (const p of o.keyShots) { if (!pf(p)) continue; const T = +p.total_integration_time || (+p.frames * +p.sub_exposure_seconds) || 3600; if (!best || T > best.T) best = { p, T }; }
       if (!best) continue;
-      const L = S.locations.find(l => has(nm(l.name), nm(best.p.location))), a = easeAdj(o, L?.bortle ? SQM[L.bortle] : null);
-      if (a != null) v.push(a - 1.25 * Math.log10(best.T / 14400));
+      const L = S.locations.find(l => has(nm(l.name), nm(best.p.location))), bt = +best.p.bortle || L?.bortle || 0, a = easeAdj(o, bt >= 1 ? sqmOf(bt) : null);   // the sky of the photo itself first
+      if (a != null) { const Dp = apOf(best.p.telescope), ad = Dp && Dsel && Dp != Dsel ? 2.5 * Math.log10(Dsel / Dp) : 0; if (ad) v.ad++; v[grpOf(o)].push(a - 1.25 * Math.log10(best.T / 14400) + ad); }   // a bigger aperture than the one that took the photo reaches fainter: 2.5 log10 of the diameter ratio
     }
-    return v.sort((x, y) => x - y);
+    return v;
   };
-  let v = take(p => has(fn, nm(p.telescope))), scope = 'this telescope';
-  if (v.length < 5) { v = take(() => true); scope = 'all your photos'; }
-  if (v.length < 5) return { n: v.length, sens: 0, auto: false, scope };
-  const reach = v[Math.floor(.8 * (v.length - 1))];
-  return { n: v.length, reach, sens: Math.max(-2.5, Math.min(2.5, reach - EZ_CUT[2])), auto: true, scope };
+  const mine = take(p => has(fn, nm(p.telescope))), all = take(() => true), g = {}, scope = {};
+  for (const k of ['bb', 'nb']) {
+    let v = mine[k], sc = 'this telescope'; if (v.length < 3) { v = all[k]; sc = 'all your photos'; }
+    if (v.length >= 3) { const reach = Math.max(...v); g[k] = { n: v.length, ad: sc == 'all your photos' ? all.ad : mine.ad, reach, sens: Math.max(-5, Math.min(5, reach - EZ_CUT[2])), scope: sc }; }
+    else g[k] = null, scope[k] = v.length;
+  }
+  return { auto: !!(g.bb || g.nb), g, n: (g.bb?.n || 0) + (g.nb?.n || 0), have: { bb: all.bb.length, nb: all.nb.length } };
 }
 function ezUpdate() {
-  const L = loc(), f = fovSel(), key = [L?.id, L?.bortle, f?.id, f?.name, f?.sens, photos.length, S.locations.map(l => l.bortle || 0).join('')].join('|');
+  const L = loc(), f = fovSel(), key = [L?.id, L?.bortle, f?.id, f?.name, f?.sens, f?.sensnb, S.fovs.map(f => f.ap || 0).join(), photos.length, S.locations.map(l => l.bortle || 0).join('')].join('|');
   if (key == EZ.key) return; EZ.key = key; EZ.ver++;
   EZ.sqm = L?.bortle ? SQM[L.bortle] : null; EZ.cal = f ? calibrate(f) : null;
-  EZ.sens = f && f.sens != null && f.sens !== '' ? +f.sens : (EZ.cal?.auto ? EZ.cal.sens : 0);
+  EZ.man = +f?.sens || 0; EZ.mnb = +f?.sensnb || 0;
 }
 const ezChip = o => { const z = easeOf(o); return z ? ` <span class="ez" style="--c:${EZ_COL[z.lvl]}" title="Ease of capture: ${EZ_NAMES[z.lvl]}. ${z.star ? 'A star cluster, judged from its magnitude' : 'Mean surface brightness ' + z.sb.toFixed(1) + ' mag per square arcsecond' + (EZ.sqm == null ? ' (set the Bortle class of your location for a better estimate)' : '')}">${EZ_NAMES[z.lvl]}</span>` : ''; };
 function scoreParts(o, c) {
@@ -655,7 +663,7 @@ function drawDetail() {
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic' + (o.maj > mosaicOf(fov).long ? ', more than your telescope\'s mosaic limit' : '') + ')' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
-    (() => { const z = easeOf(o); if (!z) return ['Ease of capture', 'no brightness data (this object has no magnitude or size in the catalogue)']; const k = kindOf(o); if (z.star) return ['Ease of capture', `${ezChip(o).trim()} A star cluster is judged by its magnitude (${o.mag}), because its stars are resolved. Surface brightness and sky darkness matter little.`]; return ['Ease of capture', `${ezChip(o).trim()} Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ_BONUS[k] ? `, with a ${EZ_BONUS[k].toFixed(1)} mag allowance for narrowband filters` : ''}. ${EZ.sqm != null ? `Sky: Bortle ${loc().bortle}.` : 'No Bortle class set for this location.'}${EZ.cal ? ` Your reach: ${EZ.cal.auto ? 'from ' + EZ.cal.n + ' of your photos (' + EZ.cal.scope + ')' : 'default scale (only ' + EZ.cal.n + ' usable photos so far, 5 needed)'}${fovSel()?.sens != null ? ', set by hand' : ''}.` : ''}`]; })(),
+    (() => { const z = easeOf(o); if (!z) return ['Ease of capture', 'no brightness data (this object has no magnitude or size in the catalogue)']; const k = kindOf(o); if (z.star) return ['Ease of capture', `${ezChip(o).trim()} A star cluster is judged by its magnitude (${o.mag}), because its stars are resolved. Surface brightness and sky darkness matter little.`]; return ['Ease of capture', `${ezChip(o).trim()} Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ_BONUS[k] ? `, with a ${EZ_BONUS[k].toFixed(1)} mag allowance for narrowband filters` : ''}. ${EZ.sqm != null ? `Sky: Bortle ${loc().bortle}.` : 'No Bortle class set for this location.'}${EZ.cal ? ` Your reach: ${EZ.cal.g[grpOf(o)] ? 'from ' + EZ.cal.g[grpOf(o)].n + ' of your ' + (grpOf(o) == 'bb' ? 'broadband' : 'narrowband') + ' photos (' + EZ.cal.g[grpOf(o)].scope + (EZ.cal.g[grpOf(o)].ad ? ', adjusted for aperture' : '') + ')' : 'default scale (only ' + EZ.cal.have[grpOf(o)] + ' ' + (grpOf(o) == 'bb' ? 'broadband' : 'narrowband') + ' photos so far, 3 needed)'}${(EZ.man || (EZ.mnb && grpOf(o) == 'nb')) ? ', plus your adjustment of ' + (EZ.man + (grpOf(o) == 'nb' ? EZ.mnb : 0)).toFixed(1) + ' mag from the telescope settings' : ''}.` : ''}`]; })(),
     (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
     (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
     (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}${r.gate < .995 ? ` &middot; few usable hours: score x${r.gate.toFixed(2)}` : ''}</small>`]; })(),
@@ -889,12 +897,13 @@ function editFov() {
   m.innerHTML = `<div class="box"><h2>Fields of view</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. The mosaic limits say how many frames wide and tall the biggest mosaic is that you would shoot with it (2 and 2 by default; a telescope that only manages 1.8 times its frame can be set to 1.8). They are saved with your locations.</p>
 <div class="bt"><select id="fv-list" style="min-width:12rem"></select><button class="b" id="fv-del">Delete</button></div>
 <div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label><label title="The widest mosaic you would shoot, in frame widths. 2 means two frames wide, 1.8 means 1.8 frame widths.">Mosaic limit, width (x frame)<input id="fv-mw" type="number" step="any" min="1"></label><label title="The tallest mosaic you would shoot, in frame heights.">Mosaic limit, height (x frame)<input id="fv-mh" type="number" step="any" min="1"></label></div>
-<div class="g2"><label title="Positive means the telescope reaches fainter targets than the default scale, negative means less. Leave it empty to use your own photos">Sensitivity adjustment (magnitudes, empty = from your photos)<input id="fv-sens" type="number" step="0.1" min="-3" max="3"></label><span></span></div><div class="msg" id="fv-cal"></div>
+<div class="g2"><label title="The diameter of the telescope's aperture. When your reach comes from photos taken with another telescope, it is adjusted by the difference in aperture (2.5 log10 of the diameter ratio). Needed on both telescopes">Aperture (mm, optional)<input id="fv-ap" type="number" step="1" min="10" max="2000"></label><span></span></div>
+<div class="g2"><label title="Added to what your photos suggest. Positive means this telescope reaches fainter targets, negative means it does not. Leave empty or 0 for no change">Extra sensitivity, all targets (mag)<input id="fv-sens" type="number" step="0.1" min="-3" max="3"></label><label title="Added on top, for narrowband targets only (for example a stronger narrowband filter, or a dual band filter in the optical path). Leave empty or 0 for no change">Extra for narrowband targets (mag)<input id="fv-sensnb" type="number" step="0.1" min="-3" max="3"></label></div><div class="msg" id="fv-cal"></div>
 <div class="bt"><button class="b" id="fv-save">Save as new / update</button><button class="b" id="fv-close">Close</button></div></div>`;
   m.classList.add('open'); let id = cur?.id || null;
-  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; if (f) { const c = calibrate(f); $('#fv-cal').textContent = c.auto ? `Your reach from your photos: ${c.n} photographed objects (${c.scope}) suggest ${c.sens >= 0 ? '+' : ''}${c.sens.toFixed(1)} mag against the default scale.` : `Not enough photos yet to calibrate (${c.n} usable galaxies or nebulae with a photo; 5 are needed). The default scale is used. Photos with no recorded exposure are assumed to be 1 hour.`; } else $('#fv-cal').textContent = ''; };
+  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-ap').value = f && +f.ap > 0 ? f.ap : ''; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; $('#fv-sensnb').value = f && f.sensnb != null && f.sensnb !== '' ? f.sensnb : ''; if (f) { const c = calibrate(f); $('#fv-cal').textContent = (() => { const f = (k, nme) => c.g[k] ? `${nme}: ${c.g[k].n} photographed objects (${c.g[k].scope}${c.g[k].ad ? ', some adjusted for aperture' : ''}) suggest ${c.g[k].sens >= 0 ? '+' : ''}${c.g[k].sens.toFixed(1)} mag against the default scale` : `${nme}: ${c.have[k]} photographed so far, 3 are needed, so the default scale is used`; return `Your reach from your photos. ${f('bb', 'Broadband (galaxies and similar)')}. ${f('nb', 'Narrowband (emission nebulae and similar)')}. The faintest target you captured in each group is rated at most Challenging. Photos with no recorded exposure count as 1 hour.`; })(); } else $('#fv-cal').textContent = ''; };
   fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
-  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
+  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); const av = parseFloat($('#fv-ap').value); if (av >= 10) f.ap = Math.min(2000, av); else delete f.ap; const nv = parseFloat($('#fv-sensnb').value); if (isNaN(nv)) delete f.sensnb; else f.sensnb = Math.max(-3, Math.min(3, nv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }

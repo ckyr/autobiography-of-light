@@ -579,6 +579,16 @@ A list stores the objects as they are when you add them. It does not change when
 
 The Messier catalogue is complete at 110: M40, M73 and M102 (NGC 5866) are added by `tools/build_objects.py`.
 
+## Ease of capture (Planner)
+
+Each target gets an ease label: Easy, Moderate, Challenging, Very hard or Out of reach. It is based on the mean surface brightness of the target (calculated from its magnitude and size), adjusted for:
+
+- **Your sky:** set the Bortle class (1 to 9) in each location's settings. Without it, the scale for a Bortle 4 sky is used.
+- **The filter:** narrowband targets get an allowance of 2 magnitudes (1 for targets that can be shot either way) and are much less affected by light pollution.
+- **Your telescope:** from your own photos. The planner takes your photos of targets (matched by name), scales each to a 4 hour exposure, and uses the 80th percentile as your reach. It needs at least 5 photos with a total exposure of 10 minutes or more, preferring photos taken with the selected telescope. It updates as you add photos. Or type a sensitivity adjustment (in magnitudes) in the telescope settings to set it by hand.
+
+The label shows in each row and in the details. Sort by "Easiest to capture", or filter with "Ease of capture" in the filters (and choose whether to keep objects with no magnitude or size). The score's former "Brightness" factor is now "Ease of capture", with the same weight, so saved weights carry over. The label uses the active location and telescope, and the filter also applies in Reports.
+
 ## Speed on desktop computers
 The Milky Way is drawn by the graphics card (WebGL), at the full resolution of your screen, so dragging and zooming stay smooth even in a large window. The page also redraws at most once per screen refresh however many mouse or trackpad events arrive, and it draws the constellation names with a thin dark outline instead of a blurred shadow, which is much cheaper. If a browser has no WebGL, or it fails, the page quietly falls back to the slower drawing on the processor, which is what older versions always used.
 - Add `?fps` to the address (for example `https://cosmos.ckyr.us/?fps`) to show a small readout of redraws per second, milliseconds per redraw and whether the Milky Way is drawn by the GPU or the CPU.

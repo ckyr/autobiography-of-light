@@ -61,7 +61,7 @@ function moonMain(o) {
 const moonRate = c => !c.ok ? ['poor', 'mp'] : c.m < 15 ? ['fair', 'mf'] : ['good', 'mg'];
 const moonScore = c => c.ok ? .6 + .4 * Math.min(1, c.m / 25) : Math.max(0, .4 + c.m / 60);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Brightness'], ['fresh', 'Not yet photographed']];
+const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Ease of capture'], ['fresh', 'Not yet photographed']];
 const W0 = { time: 30, frame: 20, moon: 20, height: 10, bright: 15, fresh: 5 };
 // Size in the frame: 10% to 90% scores 1. Under 10% falls quickly (5% at 3% or less). 90% to 180% loses a little (down to 0.75). Over 180% falls quickly (0.3 at 300%, 0.1 at 400%).
 // How big a mosaic a telescope can shoot: mw and mh are how many frame widths and heights (default 2 and 2, saved with the telescope).
@@ -70,6 +70,45 @@ function frameScore(r, k = 2) { if (r > .9) r = .9 + (r - .9) * 1.1 / (Math.max(
 function frameScore0(r) { return r < .03 ? .05 : r < .1 ? .05 + .95 * (r - .03) / .07 : r <= .9 ? 1 : r <= 1.8 ? 1 - .25 * (r - .9) / .9 : r <= 3 ? .75 - .45 * (r - 1.8) / 1.2 : r <= 4 ? .3 - .2 * (r - 3) : .1; }
 function sbOf(o) { return o.mag != null && o.maj ? o.mag + 2.5 * Math.log10(Math.PI / 4 * o.maj * (o.min || o.maj) * 3600) : null; }   // average surface brightness, mag per square arcsecond
 const c01 = x => Math.max(0, Math.min(1, x));
+// ---- ease of capture: mean surface brightness of the target, adjusted for your sky (Bortle class of the location), the filter you would use and your telescope's reach
+const SQM = [null, 22.0, 21.9, 21.8, 21.4, 20.9, 20.0, 19.2, 18.6, 18.0], SQM_REF = 21.4;   // sky brightness (mag per square arcsecond) for Bortle 1 to 9; the scale below is for Bortle 4
+const EZ_NAMES = ['Easy', 'Moderate', 'Challenging', 'Very hard', 'Out of reach'], EZ_CUT = [21.0, 22.5, 23.5, 24.5], EZ_COL = ['#58c784', '#a8d26a', '#e8c24a', '#e8894a', '#c9605c'];
+const EZ_BONUS = { bb: 0, nb: 2.0, dual: 1.0 }, EZ_SKY = { bb: .5, nb: .2, dual: .35 };   // narrowband filters make a target easier, and make it much less sensitive to light pollution
+let EZ = { sqm: null, sens: 0, cal: null, ver: 0, key: '' };
+function easeAdj(o, sqm) { const sb = sbOf(o); if (sb == null) return null; const k = kindOf(o); return sb - EZ_BONUS[k] + (sqm != null ? EZ_SKY[k] * (SQM_REF - sqm) : 0); }
+function easeOf(o) {
+  if (o._ezv === EZ.ver) return o._ez;
+  const a = easeAdj(o, EZ.sqm); let z = null;
+  if (a != null) { const e = a - EZ.sens, i = EZ_CUT.findIndex(c => e <= c); z = { sb: sbOf(o), a, e, lvl: i < 0 ? 4 : i }; }
+  o._ezv = EZ.ver; o._ez = z; return z;
+}
+// your reach, from your own photos: the faintest (adjusted) surface brightness you have captured, scaled to a 4 hour exposure; 80th percentile so one lucky photo does not set it
+function calibrate(fov) {
+  const nm = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), fn = nm(fov?.name), has = (a, b) => a && b && (a == b || a.includes(b) || b.includes(a));
+  const take = pf => {
+    const v = [];
+    for (const o of objs) {
+      if (!o.keyShots || !o.keyShots.length || sbOf(o) == null) continue;
+      let best = null; for (const p of o.keyShots) { if (!pf(p)) continue; const T = +p.total_integration_time || (+p.frames * +p.sub_exposure_seconds) || 0; if (T >= 600 && (!best || T > best.T)) best = { p, T }; }
+      if (!best) continue;
+      const L = S.locations.find(l => has(nm(l.name), nm(best.p.location))), a = easeAdj(o, L?.bortle ? SQM[L.bortle] : null);
+      if (a != null) v.push(a - 1.25 * Math.log10(best.T / 14400));
+    }
+    return v.sort((x, y) => x - y);
+  };
+  let v = take(p => has(fn, nm(p.telescope))), scope = 'this telescope';
+  if (v.length < 5) { v = take(() => true); scope = 'all your photos'; }
+  if (v.length < 5) return { n: v.length, sens: 0, auto: false, scope };
+  const reach = v[Math.floor(.8 * (v.length - 1))];
+  return { n: v.length, reach, sens: Math.max(-2.5, Math.min(2.5, reach - EZ_CUT[2])), auto: true, scope };
+}
+function ezUpdate() {
+  const L = loc(), f = fovSel(), key = [L?.id, L?.bortle, f?.id, f?.name, f?.sens, photos.length, S.locations.map(l => l.bortle || 0).join('')].join('|');
+  if (key == EZ.key) return; EZ.key = key; EZ.ver++;
+  EZ.sqm = L?.bortle ? SQM[L.bortle] : null; EZ.cal = f ? calibrate(f) : null;
+  EZ.sens = f && f.sens != null && f.sens !== '' ? +f.sens : (EZ.cal?.auto ? EZ.cal.sens : 0);
+}
+const ezChip = o => { const z = easeOf(o); return z ? ` <span class="ez" style="--c:${EZ_COL[z.lvl]}" title="Ease of capture: ${EZ_NAMES[z.lvl]}. Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ.sqm == null ? ' (set the Bortle class of your location for a better estimate)' : ''}">${EZ_NAMES[z.lvl]}</span>` : ''; };
 function scoreParts(o, c) {
   const s = o.st, P = [], W = c.W, k = kindOf(o);
   P.push(['time', Math.min(1, eff(o) / c.ref)]);
@@ -78,13 +117,14 @@ function scoreParts(o, c) {
     P.push(['moon', moonScore(moonMain(o)[1])]);
     P.push(['height', c01((s.malt - 20) / 50)]);
   }
-  const sb = sbOf(o); if (sb != null) P.push(['bright', c01((26 - sb) / 6)]);
+  const ez = easeOf(o); if (ez) P.push(['bright', c01((25 - ez.e) / 5)]);
   P.push(['fresh', o.shots.length ? 0 : 1]);
   let tw = 0, ts = 0; for (const x of P) { const w = W[x[0]] || 0; tw += w; ts += w * x[1]; }
   const gate = .15 + .85 * Math.min(1, eff(o) / 1.5);   // an object you can hardly shoot cannot score well, whatever else is good about it
   return { parts: P, total: (tw ? 100 * ts / tw : 0) * gate, gate };
 }
 function scoreAll() {
+  ezUpdate();
   const fov = fovSel(), W = { ...W0, ...(S.prefs.weights || {}) }, c = { W, short: fov ? Math.min(fov.w, fov.h) * 60 : 0, k: fov ? mosaicOf(fov).k : 2, ref: night ? Math.max(1, Math.min(8, (night.end - night.start) / 36e5)) : 8 };
   for (const o of objs) o.score = o.st ? scoreParts(o, c).total : 0;
   return c;
@@ -211,6 +251,7 @@ const CSS = `
 #pl-lpop h4{margin:0 0 .4rem;font:600 .8rem system-ui;color:var(--dim)}#pl-lpop label{display:flex;gap:.45rem;align-items:center;padding:.15rem 0}#pl-lpop .nw{display:flex;gap:.3rem;margin-top:.5rem}#pl-lpop input[type=text]{flex:1;min-width:0}
 #pl-lpop button.b,#pl-lpop input[type=text]{background:#04060c;border:1px solid var(--line);border-radius:3px;padding:.3rem .5rem;color:var(--ink);font:inherit;color-scheme:dark}#pl-lpop .full{display:block;width:100%;text-align:left;margin-top:.3rem;cursor:pointer}
 #planner .chk .cnt{color:var(--dim);font-size:.78rem;margin-left:.35rem;font-variant-numeric:tabular-nums}
+#planner .ez{display:inline-block;font-size:.68rem;padding:0 .35rem;border-radius:3px;border:1px solid var(--c);color:var(--c);vertical-align:.08rem}
 #planner .ok{color:#8fd19e}#planner .pg{cursor:pointer;font-size:.78rem}#planner .pg u{text-underline-offset:2px}#planner .pg:hover,#planner .pg:focus{color:#c4f0cd;outline:0}#planner .warn{color:#ff8a7a}#planner .dim{color:var(--dim)}
 #planner .card{background:var(--pl-card);border:1px solid var(--line);border-radius:4px;padding:.8rem}
 #planner canvas{display:block;width:100%}
@@ -324,12 +365,15 @@ function build() {
  <label class="chk" style="margin-left:1.3rem" title="Galaxies, clusters, reflection and dark nebulae"><input type="checkbox" class="pl-kind" value="bb" checked> Broadband (LRGB)</label>
  <label class="chk" style="margin-left:1.3rem" title="Emission nebulae, HII regions, supernova remnants, planetary nebulae"><input type="checkbox" class="pl-kind" value="nb" checked> Narrowband</label>
  <label class="chk" style="margin-left:1.3rem" title="Clusters with nebulosity and general nebulae, which can be shot either way"><input type="checkbox" class="pl-kind" value="dual" checked> Either (broadband or narrowband)</label>
+ <h3>Ease of capture</h3>
+ <select id="pl-ease" title="Based on the mean surface brightness of the target, your sky (Bortle class of the location), the filter type and your telescope"><option value="">Any</option><option value="0">Easy only</option><option value="1">Moderate or easier</option><option value="2">Challenging or easier</option><option value="3">Very hard or easier (hide out of reach)</option></select>
+ <label class="chk"><input type="checkbox" id="pl-eznd" checked> Keep objects with no brightness data</label>
  <h3>Moon is OK for</h3>
  <label class="chk" title="Remove only the targets for which the Moon turns this filter red on the chosen night, over your capture window. Green ticks, including borderline ones, are kept"><input type="checkbox" class="pl-mf" value="lrgb"> Broadband (LRGB)</label>
  <label class="chk" title="Remove only the targets for which the Moon turns OIII red"><input type="checkbox" class="pl-mf" value="o3"> OIII</label>
  <label class="chk" title="Remove only the targets for which the Moon turns Ha/SII red"><input type="checkbox" class="pl-mf" value="ha"> Ha/SII</label>
  <h3>Sort by</h3>
- <select id="pl-sort"><option value="score">Best overall score</option><option value="hours">Most usable hours</option><option value="moon">Least Moon impact</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
+ <select id="pl-sort"><option value="score">Best overall score</option><option value="hours">Most usable hours</option><option value="moon">Least Moon impact</option><option value="ease">Easiest to capture</option><option value="bright">Brightest</option><option value="size">Largest</option><option value="name">Name</option><option value="max">Highest point</option></select>
  <details id="pl-wd" style="margin-top:.5rem"><summary style="cursor:pointer;color:var(--dim)">Score weights</summary><div class="msg" style="margin:.3rem 0">How much each factor counts in the overall score. Only the proportions matter; a factor with no data for an object is left out for that object.</div>${FACT.map(([k, n]) => `<div class="row">${n} <input type="number" class="pl-w" data-k="${k}" min="0" max="100" step="5"></div>`).join('')}<button class="b" id="pl-wreset">Default weights</button></details>
  <button class="b" id="pl-reset" style="margin-top:.6rem">Reset filters</button>
  </details>
@@ -359,6 +403,7 @@ function build() {
   $('#pl-fovedit').onclick = editFov;
   for (const id of ['#pl-date', '#pl-mode', '#pl-from', '#pl-to', '#pl-cap', '#pl-minalt']) $(id).oninput = () => { if (id == '#pl-cap' || id == '#pl-minalt' || id == '#pl-mode') { S.prefs = { ...S.prefs, cap: clamp(+$('#pl-cap').value || 80, 30, 90), minAlt: clamp(+$('#pl-minalt').value || 0, 0, 60), mode: $('#pl-mode').value }; S.prefsAt = Date.now(); save(); } recompute(); };
   $$('.pl-mf').forEach(c => c.oninput = () => { shown = 300; refilter(); });
+  $('#pl-ease').oninput = $('#pl-eznd').oninput = () => { shown = 300; refilter(); };
   $('#pl-kall').oninput = e => { $$('.pl-kind').forEach(c => c.checked = e.target.checked); shown = 300; refilter(); };
   $$('.pl-kind').forEach(c => c.oninput = () => { $('#pl-kall').checked = $$('.pl-kind').every(x => x.checked); shown = 300; refilter(); });
   $('#pl-today').onclick = () => { const L = loc(); if (!L) return; $('#pl-date').value = todayAt(L.tz); $('#pl-date').oninput(); };
@@ -371,7 +416,7 @@ function build() {
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
   $('#pl-wreset').onclick = () => { S.prefs = { ...S.prefs, weights: { ...W0 } }; S.prefsAt = Date.now(); save(); paintW(); refilter(); };
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
-  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list,.pl-mf').forEach(c => c.checked = false); $$('#pl-kall,.pl-kind').forEach(c => c.checked = true); $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list,.pl-mf').forEach(c => c.checked = false); $$('#pl-kall,.pl-kind').forEach(c => c.checked = true); $('#pl-ease').value = ''; $('#pl-eznd').checked = true; $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
   $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
@@ -402,15 +447,15 @@ function prep() {
 }
 function matchPhotos() {
   const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  for (const o of objs) o.shots = [];
+  for (const o of objs) { o.shots = []; o.keyShots = []; }
   for (const p of photos) {
     if ((p.category || 'deepsky') != 'deepsky') continue;
     const ks = new Set([norm(p.designation), p.messier ? 'M' + p.messier : '', p.caldwell ? 'C' + p.caldwell : '']); ks.delete('');
     const rad = (p.width_deg || 0) / 2 * 0.9;
     for (const o of objs) {
-      let hit = [...ks].some(k => o.keys.has(k));
+      const kh = [...ks].some(k => o.keys.has(k)); let hit = kh;
       if (!hit && p.ra != null && rad) { const d = Math.acos(clamp(Math.sin(p.dec * D) * o.sind + Math.cos(p.dec * D) * o.cosd * Math.cos((p.ra - o.ra) * D), -1, 1)) / D; hit = d <= rad; }
-      if (hit) o.shots.push(p);
+      if (hit) o.shots.push(p); if (kh) o.keyShots.push(p);
     }
   }
 }
@@ -467,6 +512,7 @@ function refilter() {
   { const X = fov ? Math.round(mosaicOf(fov).k * 100) : 200, lab = { mosaic: `Mosaic (90 to ${X}%)`, cover: `Fits or mosaic (10 to ${X}%)`, big: `Too big (over ${X}%)` }; for (const op of $$('#pl-fit option')) if (lab[op.value] && op.textContent != lab[op.value]) op.textContent = lab[op.value]; }
   scoreAll();
   if (mth !== '') { const k = monthKey(); if (mKey != k) { monthCalc(objs, k); mKey = k; } }
+  ezUpdate(); const ease = $('#pl-ease')?.value ?? '', eznd = $('#pl-eznd') ? $('#pl-eznd').checked : true;
   const mflt = $$('.pl-mf:checked').map(c => c.value), kinds = $$('.pl-kind:checked').map(c => c.value);
   const lsel = $$('.pl-list:checked').map(c => c.value), lsets = new Map(S.lists.map(l => [l.id, new Set(l.ids)])), inAny = new Set(S.lists.flatMap(l => l.ids));
   const pred = (o, forReport, skip) => {
@@ -480,6 +526,7 @@ function refilter() {
     if (!isNaN(smax) && (o.maj == null || o.maj > smax)) return false;
     if (fit && fov && short) { if (o.maj == null) return false; const r = o.maj / short, mo = mosaicOf(fov), ok = o.maj <= mo.long && (o.min == null || o.min <= mo.short); if (fit == 'fit' && !(r >= .1 && r <= .9)) return false; if (fit == 'mosaic' && !(r > .9 && ok)) return false; if (fit == 'cover' && !(r >= .1 && ok)) return false; if (fit == 'small' && !(r < .1)) return false; if (fit == 'big' && ok) return false; if (fit == 'custom' && ((!isNaN(fmin) && r * 100 < fmin) || (!isNaN(fmax) && r * 100 > fmax))) return false; }
     if (shot == 'no' && o.shots.length) return false; if (shot == 'yes' && !o.shots.length) return false;
+    if (ease !== '') { const z = easeOf(o); if (z ? z.lvl > +ease : !eznd) return false; }
     if (forReport) return true;   // the report has its own hours and month rules
     if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (eff(o) < hrs) return false;
@@ -489,7 +536,7 @@ function refilter() {
   };
   lastPred = pred; rows = objs.filter(o => pred(o));
   if (window.PlannerReport && PlannerReport.stale) PlannerReport.stale();
-  const by = { score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (b.st.use ? moonMain(b)[1].m : -99) - (a.st.use ? moonMain(a)[1].m : -99) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
+  const by = { ease: (a, b) => (easeOf(a)?.e ?? 99) - (easeOf(b)?.e ?? 99) || eff(b) - eff(a), score: (a, b) => b.score - a.score || eff(b) - eff(a), moon: (a, b) => (b.st.use ? moonMain(b)[1].m : -99) - (a.st.use ? moonMain(a)[1].m : -99) || eff(b) - eff(a), hours: (a, b) => eff(b) - eff(a) || (a.mag ?? 99) - (b.mag ?? 99), bright: (a, b) => (a.mag ?? 99) - (b.mag ?? 99), size: (a, b) => (b.maj ?? 0) - (a.maj ?? 0), name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), max: (a, b) => b.st.max - a.st.max }[$('#pl-sort').value];
   rows.sort(by);
   if (!q) rows = rows.filter(o => o.st.max > 0);
   paintFilterCounts(q);
@@ -556,7 +603,7 @@ function paintList() {
   const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
-    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b>${bmIcon(o, i)} <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b>${bmIcon(o, i)} <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${ezChip(o)}${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
 ${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
@@ -607,6 +654,7 @@ function drawDetail() {
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic' + (o.maj > mosaicOf(fov).long ? ', more than your telescope\'s mosaic limit' : '') + ')' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
+    (() => { const z = easeOf(o); if (!z) return ['Ease of capture', 'no brightness data (this object has no magnitude or size in the catalogue)']; const k = kindOf(o); return ['Ease of capture', `${ezChip(o).trim()} Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ_BONUS[k] ? `, with a ${EZ_BONUS[k].toFixed(1)} mag allowance for narrowband filters` : ''}. ${EZ.sqm != null ? `Sky: Bortle ${loc().bortle}.` : 'No Bortle class set for this location.'}${EZ.cal ? ` Your reach: ${EZ.cal.auto ? 'from ' + EZ.cal.n + ' of your photos (' + EZ.cal.scope + ')' : 'default scale (only ' + EZ.cal.n + ' usable photos so far)'}${fovSel()?.sens != null ? ', set by hand' : ''}.` : ''}`]; })(),
     (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
     (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
     (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}${r.gate < .995 ? ` &middot; few usable hours: score x${r.gate.toFixed(2)}` : ''}</small>`]; })(),
@@ -664,7 +712,8 @@ function editLoc(L0) {
   const m = $('#pl-modal'); let mode = 'draw';
   m.innerHTML = `<div class="box"><h2>${isNew ? 'New location' : 'Edit location'}</h2>
 <div class="g2"><label>Name<input id="le-name" placeholder="Back yard"></label><label>Time zone<input id="le-tz" list="le-tzs"></label>
-<label>Latitude (north is positive)<input id="le-lat" type="number" step="any"></label><label>Longitude (east is positive, west negative)<input id="le-lon" type="number" step="any"></label></div>
+<label>Latitude (north is positive)<input id="le-lat" type="number" step="any"></label><label>Longitude (east is positive, west negative)<input id="le-lon" type="number" step="any"></label>
+<label>Sky darkness (Bortle class)<select id="le-bortle"><option value="">Not set</option>${['Excellent dark site', 'Typical truly dark site', 'Rural sky', 'Rural or suburban transition', 'Suburban sky', 'Bright suburban sky', 'Suburban or urban transition', 'City sky', 'Inner-city sky'].map((t, i) => `<option value="${i + 1}">${i + 1} · ${t}</option>`).join('')}</select></label></div>
 <datalist id="le-tzs">${(Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []).map(z => `<option value="${z}">`).join('')}</datalist>
 <div class="bt"><button class="b" id="le-geo">Use my location</button></div>
 <h3 style="margin:.8rem 0 .3rem;font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)">Your horizon</h3>
@@ -674,7 +723,7 @@ function editLoc(L0) {
 <h3 style="margin:.8rem 0 .3rem;font:600 .72rem system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)">Saved camera traces</h3><div id="le-trs"></div>
 <p class="msg">Import takes a saved horizon (.json) or a text file with one "azimuth, altitude" pair per line (azimuth 0 to 360 from north).</p>
 <div class="bt" style="justify-content:space-between"><span><button class="b" id="le-save">Save</button> <button class="b" id="le-cancel">Cancel</button></span>${isNew ? '' : '<button class="b" id="le-del">Delete this location</button>'}</div></div>`;
-  m.classList.add('open'); $('#le-name').value = L.name; $('#le-lat').value = L.lat; $('#le-lon').value = L.lon; $('#le-tz').value = L.tz;
+  m.classList.add('open'); $('#le-name').value = L.name; $('#le-lat').value = L.lat; $('#le-lon').value = L.lon; $('#le-bortle').value = L.bortle || ''; $('#le-tz').value = L.tz;
   const cv = $('#le-cv'); let ymax = 60;
   const TCOL = ['#ff9f43', '#54a0ff', '#1dd1a1', '#ff6b9d', '#feca57', '#a29bfe'], q = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   L.traces = L.traces || [];
@@ -746,7 +795,7 @@ function editLoc(L0) {
   mk('#le-save', () => {
     const lat = parseFloat($('#le-lat').value), lon = parseFloat($('#le-lon').value), tz = $('#le-tz').value.trim(), name = $('#le-name').value.trim();
     if (!name) return note('Give the location a name.'); if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) return note('Latitude is -90 to 90 and longitude -180 to 180.'); if (!tzOk(tz)) return note('Unknown time zone. Use a name like America/New_York.');
-    Object.assign(L, { name, lat, lon, tz, horizon: L.horizon.map(v => Math.round(v * 2) / 2) }); L.updated = Date.now();
+    Object.assign(L, { name, lat, lon, tz, bortle: +$('#le-bortle').value || null, horizon: L.horizon.map(v => Math.round(v * 2) / 2) }); L.updated = Date.now();
     const i = S.locations.findIndex(l => l.id == L.id); i < 0 ? S.locations.push(L) : S.locations[i] = L; delete S.deleted[L.id]; S.active = L.id; save(); m.classList.remove('open'); refreshAll();
   });
   if (!isNew) mk('#le-del', () => { if (!confirm(`Delete "${L.name}"? This also removes it from your account.`)) return; S.locations = S.locations.filter(l => l.id != L.id); S.deleted[L.id] = Date.now(); S.active = S.locations[0]?.id || null; save(); m.classList.remove('open'); refreshAll(); });
@@ -839,11 +888,12 @@ function editFov() {
   m.innerHTML = `<div class="box"><h2>Fields of view</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. The mosaic limits say how many frames wide and tall the biggest mosaic is that you would shoot with it (2 and 2 by default; a telescope that only manages 1.8 times its frame can be set to 1.8). They are saved with your locations.</p>
 <div class="bt"><select id="fv-list" style="min-width:12rem"></select><button class="b" id="fv-del">Delete</button></div>
 <div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label><label title="The widest mosaic you would shoot, in frame widths. 2 means two frames wide, 1.8 means 1.8 frame widths.">Mosaic limit, width (x frame)<input id="fv-mw" type="number" step="any" min="1"></label><label title="The tallest mosaic you would shoot, in frame heights.">Mosaic limit, height (x frame)<input id="fv-mh" type="number" step="any" min="1"></label></div>
+<div class="g2"><label title="Positive means the telescope reaches fainter targets than the default scale, negative means less. Leave it empty to use your own photos">Sensitivity adjustment (magnitudes, empty = from your photos)<input id="fv-sens" type="number" step="0.1" min="-3" max="3"></label><span></span></div><div class="msg" id="fv-cal"></div>
 <div class="bt"><button class="b" id="fv-save">Save as new / update</button><button class="b" id="fv-close">Close</button></div></div>`;
   m.classList.add('open'); let id = cur?.id || null;
-  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; };
+  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; if (f) { const c = calibrate(f); $('#fv-cal').textContent = c.auto ? `Your reach from your photos: ${c.n} photographed objects (${c.scope}) suggest ${c.sens >= 0 ? '+' : ''}${c.sens.toFixed(1)} mag against the default scale.` : `Not enough photos yet to calibrate (${c.n} usable; 5 are needed, each with a total exposure time of at least 10 minutes). The default scale is used.`; } else $('#fv-cal').textContent = ''; };
   fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
-  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
+  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }

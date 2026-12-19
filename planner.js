@@ -72,14 +72,15 @@ function sbOf(o) { return o.mag != null && o.maj ? o.mag + 2.5 * Math.log10(Math
 const c01 = x => Math.max(0, Math.min(1, x));
 // ---- ease of capture: mean surface brightness of the target, adjusted for your sky (Bortle class of the location), the filter you would use and your telescope's reach
 const SQM = [null, 22.0, 21.9, 21.8, 21.4, 20.9, 20.0, 19.2, 18.6, 18.0], SQM_REF = 21.4;   // sky brightness (mag per square arcsecond) for Bortle 1 to 9; the scale below is for Bortle 4
-const EZ_NAMES = ['Easy', 'Moderate', 'Challenging', 'Very hard', 'Out of reach'], EZ_CUT = [21.0, 22.5, 23.5, 24.5], EZ_COL = ['#58c784', '#a8d26a', '#e8c24a', '#e8894a', '#c9605c'];
-const EZ_BONUS = { bb: 0, nb: 2.0, dual: 1.0 }, EZ_SKY = { bb: .5, nb: .2, dual: .35 };   // narrowband filters make a target easier, and make it much less sensitive to light pollution
+const EZ_NAMES = ['Easy', 'Moderate', 'Challenging', 'Very hard', 'Out of reach'], EZ_CUT = [22.0, 23.2, 24.2, 25.2], EZ_COL = ['#58c784', '#a8d26a', '#e8c24a', '#e8894a', '#c9605c'];
+const EZ_BONUS = { bb: 0, nb: 2.0, dual: 1.0 }, EZ_SKY = { bb: .4, nb: .15, dual: .3 };   // narrowband filters make a target easier, and make it much less sensitive to light pollution
 let EZ = { sqm: null, sens: 0, cal: null, ver: 0, key: '' };
-function easeAdj(o, sqm) { const sb = sbOf(o); if (sb == null) return null; const k = kindOf(o); return sb - EZ_BONUS[k] + (sqm != null ? EZ_SKY[k] * (SQM_REF - sqm) : 0); }
+const isStar = o => o.type == 'OCl' || o.type == 'GCl' || o.type == '*Ass';   // star clusters are resolved into stars, so they are judged by their magnitude and not by surface brightness
+function easeAdj(o, sqm) { if (isStar(o)) return o.mag == null ? null : EZ_CUT[0] + (o.mag - 9) * .75; const sb = sbOf(o); if (sb == null) return null; const k = kindOf(o); return sb - EZ_BONUS[k] + (sqm != null ? EZ_SKY[k] * (SQM_REF - sqm) : 0); }
 function easeOf(o) {
   if (o._ezv === EZ.ver) return o._ez;
   const a = easeAdj(o, EZ.sqm); let z = null;
-  if (a != null) { const e = a - EZ.sens, i = EZ_CUT.findIndex(c => e <= c); z = { sb: sbOf(o), a, e, lvl: i < 0 ? 4 : i }; }
+  if (a != null) { const st = isStar(o), e = st ? a : a - EZ.sens, i = EZ_CUT.findIndex(c => e <= c); z = { sb: st ? null : sbOf(o), star: st, a, e, lvl: i < 0 ? 4 : i }; }
   o._ezv = EZ.ver; o._ez = z; return z;
 }
 // your reach, from your own photos: the faintest (adjusted) surface brightness you have captured, scaled to a 4 hour exposure; 80th percentile so one lucky photo does not set it
@@ -88,8 +89,8 @@ function calibrate(fov) {
   const take = pf => {
     const v = [];
     for (const o of objs) {
-      if (!o.keyShots || !o.keyShots.length || sbOf(o) == null) continue;
-      let best = null; for (const p of o.keyShots) { if (!pf(p)) continue; const T = +p.total_integration_time || (+p.frames * +p.sub_exposure_seconds) || 0; if (T >= 600 && (!best || T > best.T)) best = { p, T }; }
+      if (!o.keyShots || !o.keyShots.length || isStar(o) || sbOf(o) == null) continue;
+      let best = null; for (const p of o.keyShots) { if (!pf(p)) continue; const T = +p.total_integration_time || (+p.frames * +p.sub_exposure_seconds) || 3600; if (!best || T > best.T) best = { p, T }; }
       if (!best) continue;
       const L = S.locations.find(l => has(nm(l.name), nm(best.p.location))), a = easeAdj(o, L?.bortle ? SQM[L.bortle] : null);
       if (a != null) v.push(a - 1.25 * Math.log10(best.T / 14400));
@@ -108,7 +109,7 @@ function ezUpdate() {
   EZ.sqm = L?.bortle ? SQM[L.bortle] : null; EZ.cal = f ? calibrate(f) : null;
   EZ.sens = f && f.sens != null && f.sens !== '' ? +f.sens : (EZ.cal?.auto ? EZ.cal.sens : 0);
 }
-const ezChip = o => { const z = easeOf(o); return z ? ` <span class="ez" style="--c:${EZ_COL[z.lvl]}" title="Ease of capture: ${EZ_NAMES[z.lvl]}. Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ.sqm == null ? ' (set the Bortle class of your location for a better estimate)' : ''}">${EZ_NAMES[z.lvl]}</span>` : ''; };
+const ezChip = o => { const z = easeOf(o); return z ? ` <span class="ez" style="--c:${EZ_COL[z.lvl]}" title="Ease of capture: ${EZ_NAMES[z.lvl]}. ${z.star ? 'A star cluster, judged from its magnitude' : 'Mean surface brightness ' + z.sb.toFixed(1) + ' mag per square arcsecond' + (EZ.sqm == null ? ' (set the Bortle class of your location for a better estimate)' : '')}">${EZ_NAMES[z.lvl]}</span>` : ''; };
 function scoreParts(o, c) {
   const s = o.st, P = [], W = c.W, k = kindOf(o);
   P.push(['time', Math.min(1, eff(o) / c.ref)]);
@@ -117,7 +118,7 @@ function scoreParts(o, c) {
     P.push(['moon', moonScore(moonMain(o)[1])]);
     P.push(['height', c01((s.malt - 20) / 50)]);
   }
-  const ez = easeOf(o); if (ez) P.push(['bright', c01((25 - ez.e) / 5)]);
+  const ez = easeOf(o); if (ez) P.push(['bright', c01((26 - ez.e) / 5)]);
   P.push(['fresh', o.shots.length ? 0 : 1]);
   let tw = 0, ts = 0; for (const x of P) { const w = W[x[0]] || 0; tw += w; ts += w * x[1]; }
   const gate = .15 + .85 * Math.min(1, eff(o) / 1.5);   // an object you can hardly shoot cannot score well, whatever else is good about it
@@ -447,15 +448,16 @@ function prep() {
 }
 function matchPhotos() {
   const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  for (const o of objs) { o.shots = []; o.keyShots = []; }
+  for (const o of objs) { o.shots = []; o.keyShots = []; o.inFrame = []; }
   for (const p of photos) {
     if ((p.category || 'deepsky') != 'deepsky') continue;
     const ks = new Set([norm(p.designation), p.messier ? 'M' + p.messier : '', p.caldwell ? 'C' + p.caldwell : '']); ks.delete('');
     const rad = (p.width_deg || 0) / 2 * 0.9;
     for (const o of objs) {
-      const kh = [...ks].some(k => o.keys.has(k)); let hit = kh;
-      if (!hit && p.ra != null && rad) { const d = Math.acos(clamp(Math.sin(p.dec * D) * o.sind + Math.cos(p.dec * D) * o.cosd * Math.cos((p.ra - o.ra) * D), -1, 1)) / D; hit = d <= rad; }
-      if (hit) o.shots.push(p); if (kh) o.keyShots.push(p);
+      const kh = [...ks].some(k => o.keys.has(k)); let pos = false;
+      if (!kh && p.ra != null && rad) { const d = Math.acos(clamp(Math.sin(p.dec * D) * o.sind + Math.cos(p.dec * D) * o.cosd * Math.cos((p.ra - o.ra) * D), -1, 1)) / D; pos = d <= rad; }
+      // a photo counts for the target it is named after; other objects that happen to lie inside its frame are only noted, unless the photo has no name to go by
+      if (kh || (pos && !ks.size)) { o.shots.push(p); o.keyShots.push(p); } else if (pos) o.inFrame.push(p);
     }
   }
 }
@@ -531,7 +533,6 @@ function refilter() {
     if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (eff(o) < hrs) return false;
     if (mflt.length) { const c = moonChk(o.st); if (mflt.some(f => !c[f].ok)) return false; }
-    if (skip && o.st.hi > 0) return false;
     return true;
   };
   lastPred = pred; rows = objs.filter(o => pred(o));
@@ -603,7 +604,7 @@ function paintList() {
   const fov = fovSel(), short = fov ? Math.min(fov.w, fov.h) * 60 : 0;
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
-    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b>${bmIcon(o, i)} <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${ezChip(o)}${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
+    return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b>${bmIcon(o, i)} <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${ezChip(o)}${!o.shots.length && o.inFrame.length ? ` <span class="dim" title="Inside the frame of your photo ${esc(o.inFrame[0].title)}. Not counted as photographed">in frame of ${esc(o.inFrame[0].designation || o.inFrame[0].title)}</span>` : ''}${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
 ${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
@@ -654,13 +655,13 @@ function drawDetail() {
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic' + (o.maj > mosaicOf(fov).long ? ', more than your telescope\'s mosaic limit' : '') + ')' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
-    (() => { const z = easeOf(o); if (!z) return ['Ease of capture', 'no brightness data (this object has no magnitude or size in the catalogue)']; const k = kindOf(o); return ['Ease of capture', `${ezChip(o).trim()} Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ_BONUS[k] ? `, with a ${EZ_BONUS[k].toFixed(1)} mag allowance for narrowband filters` : ''}. ${EZ.sqm != null ? `Sky: Bortle ${loc().bortle}.` : 'No Bortle class set for this location.'}${EZ.cal ? ` Your reach: ${EZ.cal.auto ? 'from ' + EZ.cal.n + ' of your photos (' + EZ.cal.scope + ')' : 'default scale (only ' + EZ.cal.n + ' usable photos so far)'}${fovSel()?.sens != null ? ', set by hand' : ''}.` : ''}`]; })(),
+    (() => { const z = easeOf(o); if (!z) return ['Ease of capture', 'no brightness data (this object has no magnitude or size in the catalogue)']; const k = kindOf(o); if (z.star) return ['Ease of capture', `${ezChip(o).trim()} A star cluster is judged by its magnitude (${o.mag}), because its stars are resolved. Surface brightness and sky darkness matter little.`]; return ['Ease of capture', `${ezChip(o).trim()} Mean surface brightness ${z.sb.toFixed(1)} mag per square arcsecond${EZ_BONUS[k] ? `, with a ${EZ_BONUS[k].toFixed(1)} mag allowance for narrowband filters` : ''}. ${EZ.sqm != null ? `Sky: Bortle ${loc().bortle}.` : 'No Bortle class set for this location.'}${EZ.cal ? ` Your reach: ${EZ.cal.auto ? 'from ' + EZ.cal.n + ' of your photos (' + EZ.cal.scope + ')' : 'default scale (only ' + EZ.cal.n + ' usable photos so far, 5 needed)'}${fovSel()?.sens != null ? ', set by hand' : ''}.` : ''}`]; })(),
     (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
     (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
     (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}${r.gate < .995 ? ` &middot; few usable hours: score x${r.gate.toFixed(2)}` : ''}</small>`]; })(),
     (o.raw[12] || '').trim() ? ['Also known as', esc((o.raw[12] || '').split(';').filter(Boolean).join(', '))] : null,
     ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
-    ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet']
+    ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet' + (o.inFrame.length ? ` (inside the frame of ${o.inFrame.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ')})` : '')]
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   paintCanvases(); paintYear();
 }
@@ -891,7 +892,7 @@ function editFov() {
 <div class="g2"><label title="Positive means the telescope reaches fainter targets than the default scale, negative means less. Leave it empty to use your own photos">Sensitivity adjustment (magnitudes, empty = from your photos)<input id="fv-sens" type="number" step="0.1" min="-3" max="3"></label><span></span></div><div class="msg" id="fv-cal"></div>
 <div class="bt"><button class="b" id="fv-save">Save as new / update</button><button class="b" id="fv-close">Close</button></div></div>`;
   m.classList.add('open'); let id = cur?.id || null;
-  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; if (f) { const c = calibrate(f); $('#fv-cal').textContent = c.auto ? `Your reach from your photos: ${c.n} photographed objects (${c.scope}) suggest ${c.sens >= 0 ? '+' : ''}${c.sens.toFixed(1)} mag against the default scale.` : `Not enough photos yet to calibrate (${c.n} usable; 5 are needed, each with a total exposure time of at least 10 minutes). The default scale is used.`; } else $('#fv-cal').textContent = ''; };
+  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; if (f) { const c = calibrate(f); $('#fv-cal').textContent = c.auto ? `Your reach from your photos: ${c.n} photographed objects (${c.scope}) suggest ${c.sens >= 0 ? '+' : ''}${c.sens.toFixed(1)} mag against the default scale.` : `Not enough photos yet to calibrate (${c.n} usable galaxies or nebulae with a photo; 5 are needed). The default scale is used. Photos with no recorded exposure are assumed to be 1 hour.`; } else $('#fv-cal').textContent = ''; };
   fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
   $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };

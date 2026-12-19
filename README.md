@@ -569,6 +569,10 @@ Make your own lists of targets, such as "my favorite targets", and use them as a
 
 A list stores the objects as they are when you add them. It does not change when your filters or photos change. If you edit the same list on two devices before they sync, the newest edit of that list wins.
 
+## Which objects count as photographed (Planner)
+
+An object counts as photographed when one of your photos is named after it (the designation, Messier or Caldwell number in the photo's file). Other objects that only lie inside the frame of a photo, such as M32 and M110 in an Andromeda photo, are marked "in frame of ..." in the list and are not counted as photographed, for the filter, the score or your reach. A photo with no designation counts for everything inside its frame.
+
 ## Imaging type, Moon filter and filter counts (Planner)
 
 **Imaging type** keeps only broadband targets (galaxies, clusters, reflection and dark nebulae), narrowband targets (emission nebulae, HII regions, supernova remnants, planetary nebulae), or targets that can be shot either way (clusters with nebulosity, general nebulae). "All target types" ticks or clears the three boxes together. With none ticked, nothing is excluded.
@@ -586,6 +590,8 @@ Each target gets an ease label: Easy, Moderate, Challenging, Very hard or Out of
 - **Your sky:** set the Bortle class (1 to 9) in each location's settings. Without it, the scale for a Bortle 4 sky is used.
 - **The filter:** narrowband targets get an allowance of 2 magnitudes (1 for targets that can be shot either way) and are much less affected by light pollution.
 - **Your telescope:** from your own photos. The planner takes your photos of targets (matched by name), scales each to a 4 hour exposure, and uses the 80th percentile as your reach. It needs at least 5 photos with a total exposure of 10 minutes or more, preferring photos taken with the selected telescope. It updates as you add photos. Or type a sensitivity adjustment (in magnitudes) in the telescope settings to set it by hand.
+
+Star clusters (open and globular clusters, asterisms) are resolved into stars, so they are judged by their magnitude instead, and sky darkness matters little for them. Photos with no recorded exposure are assumed to be 1 hour when your reach is calculated.
 
 The label shows in each row and in the details. Sort by "Easiest to capture", or filter with "Ease of capture" in the filters (and choose whether to keep objects with no magnitude or size). The score's former "Brightness" factor is now "Ease of capture", with the same weight, so saved weights carry over. The label uses the active location and telescope, and the filter also applies in Reports.
 

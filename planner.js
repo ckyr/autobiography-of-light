@@ -485,7 +485,7 @@ function recompute() {
   const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt, mt = moonTrack(L, night, n), mfr = mt.frac;
   paintMoon((night.start + night.end) / 2, moonNote(mt, L));
   for (const o of objs) {
-    let mblk = 0, mbmin = 999, use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, nup = 0, asum = 0, ssum = 0, run = 0, best = 0, pu = -9;
+    let segs = [], mblk = 0, mbmin = 999, use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, nup = 0, asum = 0, ssum = 0, run = 0, best = 0, pu = -9;
     const ox = o.cosd * o.cosra, oy = o.cosd * o.sinra, clus = isStar(o), need = CL_A + CL_B * mfr;
     for (let i = 0; i < n; i++) {
       const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
@@ -496,12 +496,16 @@ function recompute() {
       if (alt < hzAt(L, az)) continue;
       vis++; if (first < 0) first = i; last = i;
       if (alt >= cap) hi++; else {
-        if (clus && mt.alt[i] > 0) { const sp0 = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; if (sp0 < need) { mblk++; if (sp0 < mbmin) mbmin = sp0; continue; } }   // too close to the Moon
+        if (clus) {   // too close to the Moon: not usable. The stretches of clear and too-close time are kept for the lists
+          const sp0 = mt.alt[i] > 0 ? Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D : null, bad = sp0 != null && sp0 < need, g = segs[segs.length - 1];
+          if (g && g.bad == bad && g.e == i - 1) { g.e = i; if (sp0 == null) g.down = true; else { if (g.s0 == null) g.s0 = sp0; g.s1 = sp0; } } else segs.push({ bad, b: i, e: i, s0: sp0, s1: sp0, down: sp0 == null });
+          if (bad) { mblk++; if (sp0 < mbmin) mbmin = sp0; continue; }
+        }
         use++; if (uf < 0) uf = i; ul = i; altSum += alt; run = pu == i - 1 ? run + 1 : 1; pu = i; if (run > best) best = run;
         if (mt.alt[i] <= 0) free++; else { nup++; asum += mt.alt[i]; const sep = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; mi += mfr * moonG(sep) * Math.sqrt(Math.sin(mt.alt[i] * D)); ssum += sep; if (sep < smin) smin = sep; if (sep > smax) smax = sep; }
       }
     }
-    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, nup, I: mfr, msep: nup ? ssum / nup : 0, mmalt: nup ? asum / nup : -9, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5, clus, mblk: mblk * STEP / 36e5, mbmin, mneed: need };
+    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, nup, I: mfr, msep: nup ? ssum / nup : 0, mmalt: nup ? asum / nup : -9, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5, clus, mblk: mblk * STEP / 36e5, mbmin, mneed: need, segs };
   }
   cmpCompute(); paintCmp(); refilter();
   if (sub == 'report' && !repInit) { repInit = true; loadReport(); }
@@ -594,13 +598,21 @@ function monthCalc(list, key) {
   }
   for (const o of list) { let b = -1, bv = 0.05; for (let m = 0; m < 12; m++) { const v = o.mh[m] + o.ma[m] / 1000; if (o.mh[m] >= .05 && v > bv) { bv = v; b = m; } } o.bm = b; o.mkey = key; }
 }
+// the stretches of the night when a cluster is clear of the Moon and when it is too close, with the Moon's distance at each end
+function moonTimes(o) {
+  const s = o.st, L = loc(), t = i => clock(night.start + i * STEP, L.tz), d = x => x == null ? '' : `${Math.round(x)}&deg;`;
+  const fmt = g => `${t(g.b)} to ${t(g.e)}${g.s0 == null ? ' (Moon down)' : ` (Moon ${d(g.s0)}${Math.round(g.s0) != Math.round(g.s1) ? ' to ' + d(g.s1) : ''} away${g.down ? ', down for part of it' : ''})`}`;
+  const segs = s.segs || [], ok = segs.filter(g => !g.bad).map(fmt), bad = segs.filter(g => g.bad).map(fmt);
+  return { ok, bad };
+}
 const moonLine = o => {
   const s = o.st, k = kindOf(o);
   if (s.clus) {
-    const need = Math.round(s.mneed), lost = s.mblk > 0 ? `<span class="${s.use ? 'mf' : 'mp'}">${s.mblk.toFixed(1)} h lost: within ${need}&deg; of the Moon (closest ${Math.round(s.mbmin)}&deg;)</span>` : '';
+    const need = Math.round(s.mneed);
     if (!s.use && !s.mblk) return '';
     if (!s.nup && !s.mblk) return '<span class="mg">Moon: down while you can shoot it</span>';
-    return `Moon: needs ${need}&deg; away${s.nup ? ` &middot; ${Math.round(s.smin)}&deg;${Math.round(s.smax) != Math.round(s.smin) ? ' to ' + Math.round(s.smax) + '&deg;' : ''} away while you shoot` : ''}${lost ? ' &middot; ' + lost : ' &middot; <span class="mg">clear of the Moon</span>'}${s.mfree > 0 ? ` &middot; ${s.mfree.toFixed(1)} h moon-free` : ''}`;
+    const T = moonTimes(o);
+    return `Moon: needs ${need}&deg; away${T.ok.length ? ` &middot; <span class="mg">Clear: ${T.ok.join('; ')}</span>` : ''}${T.bad.length ? ` &middot; <span class="${s.use ? 'mf' : 'mp'}">Too close: ${T.bad.join('; ')} (${s.mblk.toFixed(1)} h lost, closest ${Math.round(s.mbmin)}&deg;)</span>` : ''}${!T.bad.length ? ' &middot; <span class="mg">never too close to the Moon</span>' : ''}`;
   }
   if (!s.use) return '';
   if (!s.nup) return '<span class="mg">Moon: down while you can shoot it</span>';
@@ -616,7 +628,7 @@ function paintList() {
   $('#pl-list').innerHTML = rows.slice(0, shown).map((o, i) => {
     const s = o.st, span = s.first >= 0 ? `${clock(night.start + s.first * STEP, L.tz)} to ${clock(night.start + s.last * STEP, L.tz)}` : 'blocked or below the horizon';
     return `<button class="r" data-i="${i}" ${sel == o ? 'aria-current="true"' : ''}><em>${eff(o).toFixed(1)} h<small style="text-align:right" title="Overall score out of 100 (weights are in the filters)">score ${Math.round(o.score)}</small></em><b>${esc(o.name)}</b>${bmIcon(o, i)} <span class="bd" title="${KIND_TXT[kindOf(o)][1]} target, judged from its type">${KIND_TXT[kindOf(o)][0]}</span>${ezChip(o)}${!o.shots.length && o.inFrame.length ? ` <span class="dim" title="Inside the frame of your photo ${esc(o.inFrame[0].title)}. Not counted as photographed">in frame of ${esc(o.inFrame[0].designation || o.inFrame[0].title)}</span>` : ''}${o.shots.length ? ` <span class="ok pg" role="link" tabindex="0" data-i="${i}" title="${o.shots.length > 1 ? 'Photographed ' + o.shots.length + ' times. Open the first photo in the gallery' : 'Open this photo in the gallery'}">&#10003; <u>photo</u></span>` : ''}
-${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
+${o.aka.length ? `<small class="xa">also ${esc(o.aka.slice(0, 5).join(' · '))}${o.aka.length > 5 ? ' …' : ''}</small>` : ''}<small>${TYPES[o.type] || o.type}${o.mag != null ? ` · mag ${o.mag}` : ''}${o.maj ? ` · ${o.maj >= 60 ? (o.maj / 60).toFixed(1) + '°' : Math.round(o.maj) + '′'}` : ''}${short && o.maj ? ` (${Math.round(o.maj / short * 100)}% of frame)` : ''} · ${o.con}<span class="xl"><br>${span}${s.clus && s.mblk ? ' above your horizon' : ''} · highest ${Math.round(s.max)}°${s.hi > 0 ? ` <span class="warn">· ${s.hi.toFixed(1)} h above ${S.prefs.cap}°</span>` : ''}${s.run > 0 && s.run < s.use - .05 ? ` · longest stretch ${s.run.toFixed(1)} h` : ''}${o.mkey && o.mkey == mKey && o.bm >= 0 ? ` · best month ${MONTHS[o.bm]}` : ''}</span>${moonLine(o) ? '<br>' + moonLine(o) : ''}${cmpLocs.length ? '<span class="xl"><br>' + [[L, s.use, s.uf >= 0 ? [night.start + s.uf * STEP, night.start + s.ul * STEP] : null], ...cmpLocs.map(C => [C, o.cmp[C.id] || 0, o.span[C.id]])].map(([C, h, sp]) => `<span class="${C.id == o.bestId && o.best > 0 ? 'bs' : ''}">${esc(C.name)} ${h.toFixed(1)} h${sp ? ` (${clock(sp[0], C.tz)} to ${clock(sp[1], C.tz)})` : ''}</span>`).join('<br>') + '</span>' : ''}</small></button>`;
   }).join('') + (rows.length > shown ? `<button class="r" id="pl-more">Show more (${rows.length - shown} left)</button>` : '');
   $$('.r[data-i]').forEach(b => b.onclick = () => pick(rows[+b.dataset.i]));
   $$('.bm').forEach(g => { const go = e => { e.stopPropagation(); e.preventDefault(); const o = rows[+g.dataset.i]; if (o) listMenu(o, g); }; g.onclick = go; g.onkeydown = e => { if (e.key == 'Enter' || e.key == ' ') go(e); }; });
@@ -667,7 +679,7 @@ function drawDetail() {
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic' + (o.maj > mosaicOf(fov).long ? ', more than your telescope\'s mosaic limit' : '') + ')' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
     (() => { const z = easeOf(o); if (!z) return ['Ease of capture', 'no brightness data (this object has no magnitude or size in the catalogue)']; const k = kindOf(o); if (z.star) return ['Ease of capture', `${ezChip(o).trim()} Estimated exposure for a good result: ${fmtH(z.h, z.low)}${o.keyShots.length ? ` (you used ${(Math.max(...o.keyShots.map(p => +p.total_integration_time || 0)) / 3600).toFixed(1)} h)` : ''}. A star cluster is judged by its magnitude (${o.mag}), because its stars are resolved. Surface brightness and sky darkness matter little.`]; return ['Ease of capture', `${ezChip(o).trim()} Estimated exposure for a good result: ${fmtH(z.h, z.low)}${o.keyShots.length ? ` (you used ${(Math.max(...o.keyShots.map(p => +p.total_integration_time || 0)) / 3600).toFixed(1)} h)` : ''}. ${z.low ? 'Low confidence: the catalogue magnitude of a large or mixed object covers its whole area, so the real figure could be several times higher or lower. ' : ''}From the mean surface brightness of ${z.sb.toFixed(1)} mag per square arcsecond${DIFFUSE.has(o.type) && o.maj > DCAP ? ` (over the brightest ${DCAP}′ only, as it is a large diffuse object)` : ''}${o.type == 'Cl+N' ? `, plus ${CLN} mag because the catalogue magnitude of a cluster with nebulosity is mostly its stars` : ''}${EZ_BONUS[k] ? `, with a ${EZ_BONUS[k].toFixed(1)} mag allowance for narrowband filters` : ''}, ${EZ.sqm != null ? `a Bortle ${loc().bortle} sky` : 'no Bortle class set for this location, so a Bortle 4 sky'}${EZ.ap ? ` and an aperture of ${fovSel().ap} mm` : ''}${(EZ.man || (EZ.mnb && grpOf(o) == 'nb')) ? `, plus your adjustment of ${(EZ.man + (grpOf(o) == 'nb' ? EZ.mnb : 0)).toFixed(1)} mag` : ''}.`]; })(),
-    (() => { if (!o.st.use) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
+    (() => { if (!o.st.use && !o.st.mblk) return null; const m = moonLine(o); return m ? ['Moon that night', m.replace(/^Moon: /, '')] : null; })(),
     (() => { monthCalc([o], monthKey()); if (o.bm < 0) return null; const top = Math.max(...o.mh), good = MONTHS.filter((_, i) => o.mh[i] >= .75 * top); return ['Best month', `${MONTHS[o.bm]} (${o.mh[o.bm].toFixed(1)} usable hours a night). Good from ${good[0]} to ${good[good.length - 1]}`]; })(),
     (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}${r.gate < .995 ? ` &middot; few usable hours: score x${r.gate.toFixed(2)}` : ''}</small>`]; })(),
     (o.raw[12] || '').trim() ? ['Also known as', esc((o.raw[12] || '').split(';').filter(Boolean).join(', '))] : null,

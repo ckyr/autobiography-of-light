@@ -45,8 +45,12 @@ const moonG = sep => .25 + .75 * Math.exp(-sep / 45);
 // Moon rule fitted to Telescopius's check marks for 13 targets over 19 nights (about 98% of nights agree for each filter).
 // A night passes when the Moon is down while you shoot, or when it stays at least a + b x (lit fraction) degrees away. For OIII a Moon below 10 degrees is ignored.
 const MF = { ha: ['Ha/SII', 17, 38, -10], o3: ['OIII', 11, 82, 10], lrgb: ['LRGB', 35, 84, -10] };
+// Star clusters are bright, so the Moon matters much less: only a minimum distance from it, CL_A + CL_B x (lit fraction) degrees (30 at new Moon, 60 at full).
+// Time when the Moon is up and closer than that is not counted as usable time.
+const CL_A = 30, CL_B = 30;
 function moonChk(s) {
   const out = {};
+  if (s.clus) { const ok = s.use > 0 || !s.mblk, m = !ok ? s.mbmin - s.mneed : s.nup ? s.smin - s.mneed : 99; for (const k of Object.keys(MF)) out[k] = { ok, m }; return out; }
   for (const [k, [, a, b, c]] of Object.entries(MF)) {
     if (!s.nup || s.mmalt <= c) { out[k] = { ok: true, m: 99 }; continue; }
     const m = s.msep - (a + b * s.I); out[k] = { ok: m >= 0, m };
@@ -354,6 +358,7 @@ function build() {
  <h3>Observing</h3>
  <select id="pl-shot"><option value="">Photographed or not</option><option value="no">Not yet photographed</option><option value="yes">Already photographed</option></select>
  <div class="row">At least <input type="number" id="pl-hours" step="0.5" min="0" placeholder="0"> usable hours</div>
+ <label class="chk" title="Objects that never clear your horizon, or fall outside your capture window, tonight at this location"><input type="checkbox" id="pl-zero"> Also show objects with no usable hours</label>
  <div class="row">Altitude limit <input type="number" id="pl-cap" min="30" max="90"> °</div>
  <div class="row">Minimum altitude <input type="number" id="pl-minalt" min="0" max="60"> °</div>
  <label class="chk"><input type="checkbox" id="pl-skip"> Leave out objects that pass above the limit</label>
@@ -404,7 +409,7 @@ function build() {
   $('#pl-kall').oninput = e => { $$('.pl-kind').forEach(c => c.checked = e.target.checked); shown = 300; refilter(); };
   $$('.pl-kind').forEach(c => c.oninput = () => { $('#pl-kall').checked = $$('.pl-kind').every(x => x.checked); shown = 300; refilter(); });
   $('#pl-today').onclick = () => { const L = loc(); if (!L) return; $('#pl-date').value = todayAt(L.tz); $('#pl-date').oninput(); };
-  for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
+  for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-zero', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
   paintListsFilter(); $('#pl-lman').onclick = editLists;
   $('#pl-fov').addEventListener('input', () => { rememberFov(); if (sel) paintImg(sel); });
@@ -413,7 +418,7 @@ function build() {
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
   $('#pl-wreset').onclick = () => { S.prefs = { ...S.prefs, weights: { ...W0 } }; S.prefsAt = Date.now(); save(); paintW(); refilter(); };
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
-  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list,.pl-mf').forEach(c => c.checked = false); $$('#pl-kall,.pl-kind').forEach(c => c.checked = true); $('#pl-ease').value = ''; $('#pl-eznd').checked = true; $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
+  $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-zero').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list,.pl-mf').forEach(c => c.checked = false); $$('#pl-kall,.pl-kind').forEach(c => c.checked = true); $('#pl-ease').value = ''; $('#pl-eznd').checked = true; $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
   $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
@@ -480,8 +485,8 @@ function recompute() {
   const sp = Math.sin(L.lat * D), cp = Math.cos(L.lat * D), cap = S.prefs.cap, minA = S.prefs.minAlt, mt = moonTrack(L, night, n), mfr = mt.frac;
   paintMoon((night.start + night.end) / 2, moonNote(mt, L));
   for (const o of objs) {
-    let use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, nup = 0, asum = 0, ssum = 0, run = 0, best = 0, pu = -9;
-    const ox = o.cosd * o.cosra, oy = o.cosd * o.sinra;
+    let mblk = 0, mbmin = 999, use = 0, vis = 0, hi = 0, max = -90, first = -1, last = -1, uf = -1, ul = -1, altSum = 0, mi = 0, free = 0, smin = 999, smax = -1, nup = 0, asum = 0, ssum = 0, run = 0, best = 0, pu = -9;
+    const ox = o.cosd * o.cosra, oy = o.cosd * o.sinra, clus = isStar(o), need = CL_A + CL_B * mfr;
     for (let i = 0; i < n; i++) {
       const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
       if (alt > max) max = alt;
@@ -491,11 +496,12 @@ function recompute() {
       if (alt < hzAt(L, az)) continue;
       vis++; if (first < 0) first = i; last = i;
       if (alt >= cap) hi++; else {
+        if (clus && mt.alt[i] > 0) { const sp0 = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; if (sp0 < need) { mblk++; if (sp0 < mbmin) mbmin = sp0; continue; } }   // too close to the Moon
         use++; if (uf < 0) uf = i; ul = i; altSum += alt; run = pu == i - 1 ? run + 1 : 1; pu = i; if (run > best) best = run;
         if (mt.alt[i] <= 0) free++; else { nup++; asum += mt.alt[i]; const sep = Math.acos(clamp(ox * mt.x[i] + oy * mt.y[i] + o.sind * mt.z[i], -1, 1)) / D; mi += mfr * moonG(sep) * Math.sqrt(Math.sin(mt.alt[i] * D)); ssum += sep; if (sep < smin) smin = sep; if (sep > smax) smax = sep; }
       }
     }
-    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, nup, I: mfr, msep: nup ? ssum / nup : 0, mmalt: nup ? asum / nup : -9, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5 };
+    o.st = { use: use * STEP / 36e5, vis: vis * STEP / 36e5, hi: hi * STEP / 36e5, max, first, last, uf, ul, malt: use ? altSum / use : 0, mi: use ? mi / use : 0, mfree: free * STEP / 36e5, nup, I: mfr, msep: nup ? ssum / nup : 0, mmalt: nup ? asum / nup : -9, smin: smax >= 0 ? smin : null, smax: smax >= 0 ? smax : null, run: best * STEP / 36e5, clus, mblk: mblk * STEP / 36e5, mbmin, mneed: need };
   }
   cmpCompute(); paintCmp(); refilter();
   if (sub == 'report' && !repInit) { repInit = true; loadReport(); }
@@ -505,7 +511,7 @@ function refilter() {
   const L = loc(); if (!L || !night || night.start === null) return;
   if ($('#pl-q2') && document.activeElement != $('#pl-q2')) $('#pl-q2').value = $('#pl-q').value;
   const q = $('#pl-q').value.trim().toLowerCase().replace(/\s+/g, ' '), qn = q.replace(/[^a-z0-9]/g, ''), cats = $$('.pl-cat:checked').map(c => c.value), types = $$('.pl-type:checked').map(c => +c.value);
-  const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, fmin = parseFloat($('#pl-fmin').value), fmax = parseFloat($('#pl-fmax').value), mth = $('#pl-month').value, mspan = +$('#pl-mspan').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked;
+  const mag = parseFloat($('#pl-mag').value), smin = parseFloat($('#pl-smin').value), smax = parseFloat($('#pl-smax').value), hrs = parseFloat($('#pl-hours').value) || 0, fov = fovSel(), fit = $('#pl-fit').value, fmin = parseFloat($('#pl-fmin').value), fmax = parseFloat($('#pl-fmax').value), mth = $('#pl-month').value, mspan = +$('#pl-mspan').value, shot = $('#pl-shot').value, skip = $('#pl-skip').checked, zero = $('#pl-zero') ? $('#pl-zero').checked : false;
   const short = fov ? Math.min(fov.w, fov.h) * 60 : 0;   // arcmin
   { const X = fov ? Math.round(mosaicOf(fov).k * 100) : 200, lab = { mosaic: `Mosaic (90 to ${X}%)`, cover: `Fits or mosaic (10 to ${X}%)`, big: `Too big (over ${X}%)` }; for (const op of $$('#pl-fit option')) if (lab[op.value] && op.textContent != lab[op.value]) op.textContent = lab[op.value]; }
   scoreAll();
@@ -513,11 +519,11 @@ function refilter() {
   ezUpdate(); const ease = $('#pl-ease')?.value ?? '', eznd = $('#pl-eznd') ? $('#pl-eznd').checked : true;
   const mflt = $$('.pl-mf:checked').map(c => c.value), kinds = $$('.pl-kind:checked').map(c => c.value);
   const lsel = $$('.pl-list:checked').map(c => c.value), lsets = new Map(S.lists.map(l => [l.id, new Set(l.ids)])), inAny = new Set(S.lists.flatMap(l => l.ids));
-  const pred = (o, forReport, skip) => {
+  const pred = (o, forReport, omit) => {   // omit: the filter a facet count leaves out (the box ticked for "leave out objects above the limit" is the separate constant skip)
     if (q && !(o.search.includes(q) || (qn && [...o.keys].some(k => k.toLowerCase() == qn || (qn.length > 2 && k.toLowerCase().startsWith(qn)))))) return false;
-    if (skip != 'cat' && cats.length && !cats.some(c => o.cats[c])) return false;
+    if (omit != 'cat' && cats.length && !cats.some(c => o.cats[c])) return false;
     if (lsel.length && !lsel.some(id => id == '*' ? !inAny.has(o.id) : lsets.get(id)?.has(o.id))) return false;
-    if (skip != 'type' && types.length && !types.includes(o.typeGroup)) return false;
+    if (omit != 'type' && types.length && !types.includes(o.typeGroup)) return false;
     if (kinds.length && kinds.length < 3 && !kinds.includes(kindOf(o))) return false;
     if (!isNaN(mag) && (o.mag == null || o.mag > mag)) return false;
     if (!isNaN(smin) && (o.maj == null || o.maj < smin)) return false;
@@ -528,6 +534,8 @@ function refilter() {
     if (forReport) return true;   // the report has its own hours and month rules
     if (mth !== '') { if (o.bm < 0) return false; const dm = Math.abs(o.bm - +mth); if (Math.min(dm, 12 - dm) > mspan) return false; }
     if (eff(o) < hrs) return false;
+    if (!zero && !q && eff(o) <= 0) return false;   // no usable hours here: hidden unless you ask for it or search by name
+    if (skip && o.st.hi > 0) return false;
     if (mflt.length) { const c = moonChk(o.st); if (mflt.some(f => !c[f].ok)) return false; }
     return true;
   };
@@ -587,7 +595,14 @@ function monthCalc(list, key) {
   for (const o of list) { let b = -1, bv = 0.05; for (let m = 0; m < 12; m++) { const v = o.mh[m] + o.ma[m] / 1000; if (o.mh[m] >= .05 && v > bv) { bv = v; b = m; } } o.bm = b; o.mkey = key; }
 }
 const moonLine = o => {
-  const s = o.st, k = kindOf(o); if (!s.use) return '';
+  const s = o.st, k = kindOf(o);
+  if (s.clus) {
+    const need = Math.round(s.mneed), lost = s.mblk > 0 ? `<span class="${s.use ? 'mf' : 'mp'}">${s.mblk.toFixed(1)} h lost: within ${need}&deg; of the Moon (closest ${Math.round(s.mbmin)}&deg;)</span>` : '';
+    if (!s.use && !s.mblk) return '';
+    if (!s.nup && !s.mblk) return '<span class="mg">Moon: down while you can shoot it</span>';
+    return `Moon: needs ${need}&deg; away${s.nup ? ` &middot; ${Math.round(s.smin)}&deg;${Math.round(s.smax) != Math.round(s.smin) ? ' to ' + Math.round(s.smax) + '&deg;' : ''} away while you shoot` : ''}${lost ? ' &middot; ' + lost : ' &middot; <span class="mg">clear of the Moon</span>'}${s.mfree > 0 ? ` &middot; ${s.mfree.toFixed(1)} h moon-free` : ''}`;
+  }
+  if (!s.use) return '';
   if (!s.nup) return '<span class="mg">Moon: down while you can shoot it</span>';
   const c = moonChk(s), [mk, mc] = moonMain(o), [w, cl] = moonRate(mc);
   const chips = Object.entries(MF).map(([key, v]) => `<span class="${c[key].ok ? 'mg' : 'mp'}">${v[0]} ${c[key].ok ? '\u2713' : '\u2717'}</span>`).join(' ');
@@ -1084,14 +1099,14 @@ function cmpCompute() {
     const nt = nightFor(C, ds, mode); if (nt.start === null) { for (const o of objs) o.cmp[C.id] = 0; continue; }
     const n = Math.floor((nt.end - nt.start) / STEP) + 1, cl = new Float64Array(n), sl = new Float64Array(n), win = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const t = nt.start + i * STEP, ls = lstDeg(t, C.lon) * D; cl[i] = Math.cos(ls); sl[i] = Math.sin(ls); if (w0 === null || w1 === null) win[i] = 1; else { const m = minutesOf(t, C.tz); win[i] = w0 <= w1 ? (m >= w0 && m <= w1) : (m >= w0 || m <= w1); } }
-    const sp = Math.sin(C.lat * D), cp = Math.cos(C.lat * D);
+    const sp = Math.sin(C.lat * D), cp = Math.cos(C.lat * D), mtC = moonTrack(C, nt, n), needC = CL_A + CL_B * mtC.frac;
     for (const o of objs) {
-      let use = 0, uf = -1, ul = -1;
+      let use = 0, uf = -1, ul = -1; const clus = isStar(o), ox = o.cosd * o.cosra, oy = o.cosd * o.sinra;
       for (let i = 0; i < n; i++) {
         if (!win[i]) continue; const ch = cl[i] * o.cosra + sl[i] * o.sinra, alt = Math.asin(clamp(sp * o.sind + cp * o.cosd * ch, -1, 1)) / D;
         if (alt <= 0 || alt < minA || alt >= cap) continue;
         const sh = sl[i] * o.cosra - cl[i] * o.sinra, az = (Math.atan2(-o.cosd * sh, o.sind * cp - o.cosd * sp * ch) / D + 360) % 360;
-        if (alt >= hzAt(C, az)) { use++; if (uf < 0) uf = i; ul = i; }
+        if (alt >= hzAt(C, az)) { if (clus && mtC.alt[i] > 0 && Math.acos(clamp(ox * mtC.x[i] + oy * mtC.y[i] + o.sind * mtC.z[i], -1, 1)) / D < needC) continue; use++; if (uf < 0) uf = i; ul = i; }
       }
       const h = use * STEP / 36e5; o.cmp[C.id] = h; if (uf >= 0) o.span[C.id] = [nt.start + uf * STEP, nt.start + ul * STEP]; if (h > o.best) { o.best = h; o.bestId = C.id; }
     }

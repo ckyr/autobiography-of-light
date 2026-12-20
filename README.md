@@ -637,3 +637,12 @@ In the Planner list, the green check mark on a photographed object is a link ("â
 
 **Dark nebulae (LDN and Barnard).** The Planner includes 1,228 clouds from Lynds' Catalogue of Dark Nebulae (LDN, 1962): every cloud of at least 0.02 square degrees (about 9 arcminutes across) and every cloud that has a Barnard number. Barnard numbers are shown as other names, so searching "B 150" finds LDN 1082. The size is the diameter of a circle with the cloud's area, so long thin clouds look smaller than they are. LDN has no magnitudes. A cloud on an existing dark nebula (the Horsehead, B 33, is LDN 1630) is merged into it. The data file is `tools/extra_data/ldn-heasarc.csv`, from the NASA HEASARC copy of CDS catalogue VII/7A, and `python3 tools/build_objects.py` merges it. There is a "Lynds dark (LDN)" box under Catalogue in the filters.
 
+## Standalone Planner for friends (planner.html)
+
+`planner.html` is the Planner on its own page, for sharing with friends: `https://cosmos.ckyr.us/planner.html`. It has no gallery, sky map, tabs or links to the rest of the site, and it is marked `noindex` so search engines skip it.
+
+- **It uses the same `planner.js`.** Nothing is repeated, so you only ever change `planner.js`. The page reads the look and the version number (`const V=...`) from `index.html` when it opens, so bumping `V` in `index.html` refreshes both pages. Its own file never needs editing for a planner change.
+- **No photographs.** It never loads `catalog.json`, so your photos do not appear there: the "Photographed" filter, the photo marks, "in frame of", "not yet photographed" in the score and "Check the scale" are all hidden.
+- **Everyone has their own data.** Locations, horizons, telescopes and lists are stored in each person's own browser. With Google sign-in they are stored under their own account and nobody can see another person's data (the Firestore rule only lets a user read and write their own document). A new visitor starts at "Add your first location".
+- **Where it needs files.** `planner.html` sits next to `index.html`, so `planner.js`, `report.js`, `solar.js`, `trace.js`, `firebase-config.js` and `data/` are found as usual.
+

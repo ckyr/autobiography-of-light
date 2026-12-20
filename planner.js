@@ -65,7 +65,9 @@ function moonMain(o) {
 const moonRate = c => !c.ok ? ['poor', 'mp'] : c.m < 15 ? ['fair', 'mf'] : ['good', 'mg'];
 const moonScore = c => c.ok ? .6 + .4 * Math.min(1, c.m / 25) : Math.max(0, .4 + c.m / 60);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Ease of capture'], ['fresh', 'Not yet photographed']];
+// The standalone page (planner.html) has no gallery: nothing there to be photographed, so the photo features are off.
+const SA = !!window.PLANNER_STANDALONE;
+const FACT = [['time', 'Usable hours'], ['frame', 'Fit in the frame'], ['moon', 'Moon'], ['height', 'Height in the sky'], ['bright', 'Ease of capture'], ['fresh', 'Not yet photographed']].filter(f => !SA || f[0] != 'fresh');
 const W0 = { time: 30, frame: 20, moon: 20, height: 10, bright: 15, fresh: 5 };
 // Size in the frame: 10% to 90% scores 1. Under 10% falls quickly (5% at 3% or less). 90% to 180% loses a little (down to 0.75). Over 180% falls quickly (0.3 at 300%, 0.1 at 400%).
 // How big a mosaic a telescope can shoot: mw and mh are how many frame widths and heights (default 2 and 2, saved with the telescope).
@@ -119,7 +121,7 @@ function scoreParts(o, c) {
     P.push(['height', c01((s.malt - 20) / 50)]);
   }
   const ez = easeOf(o); if (ez) P.push(['bright', c01((26 - ez.e) / 5)]);
-  P.push(['fresh', o.shots.length ? 0 : 1]);
+  if (!SA) P.push(['fresh', o.shots.length ? 0 : 1]);
   let tw = 0, ts = 0; for (const x of P) { const w = W[x[0]] || 0; tw += w; ts += w * x[1]; }
   const gate = .15 + .85 * Math.min(1, eff(o) / 1.5);   // an object you can hardly shoot cannot score well, whatever else is good about it
   return { parts: P, total: (tw ? 100 * ts / tw : 0) * gate, gate };
@@ -334,7 +336,7 @@ function build() {
  <label class="ds">Dark means<select id="pl-mode"><option value="astro">Astronomical night (Sun below 18°)</option><option value="naut">Nautical twilight (below 12°)</option><option value="sun">Sunset to sunrise</option></select></label>
  <label class="ds" title="Only the hours inside this window count as usable, so hours, scores and the order of the list follow it">Capture window<span style="display:flex;gap:.3rem;align-items:center"><input type="time" id="pl-from"> to <input type="time" id="pl-to"><button class="b" id="pl-wxwin" title="Fill in the clear stretch from the weather forecast">Clear hours</button><button class="b" id="pl-wxall" title="Remove the window">Whole night</button></span></label>
 </div>
-<div id="pl-main"></div><div id="pl-solar"></div><p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>
+<div id="pl-main"></div><div id="pl-solar"></div>${SA ? '' : '<p class="msg" style="text-align:center;margin-top:2.5rem"><a href="#" id="pl-hide" style="color:inherit">Hide the Planner tab on this device</a></p>'}
 <p class="msg" style="max-width:60rem;margin:1.6rem auto 0;font-size:.76rem;line-height:1.5"><b>Data and credits.</b> Weather forecast: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a> (CC BY 4.0), loaded by your browser with your location rounded to 0.01&deg;. Sky pictures: DSS2 colour from CDS Strasbourg via hips2fits (credit: STScI/DSS, ESO, CDS). Deep-sky objects: <a href="https://github.com/mattiaverga/OpenNGC" style="color:inherit">OpenNGC</a> by Mattia Verga, licensed CC BY-SA 4.0. Lynds' Catalogue of Dark Nebulae (LDN): B. T. Lynds 1962, CDS catalogue VII/7A, as served by NASA HEASARC. Sharpless catalogue of HII regions (Sh 2): S. Sharpless, 1959, Astrophysical Journal Supplement 4, 257, as distributed by the Centre de Donn&eacute;es astronomiques de Strasbourg (CDS) through VizieR, catalogue VII/20. Stars and constellation lines: <a href="https://github.com/ofrohn/d3-celestial" style="color:inherit">d3-celestial</a> by Olaf Frohn (BSD-3-Clause). Magnetic declination: World Magnetic Model 2025 (NOAA and the British Geological Survey). Moon, Sun and planet positions: compact analytic models and JPL/Standish orbital elements.</p>`;
   $('#pl-main').innerHTML = `
 <div class="msg" id="pl-night"></div>
@@ -397,7 +399,8 @@ function build() {
   $('#pl-q2').oninput = e => { $('#pl-q').value = e.target.value; shown = 300; refilter(); };
   $('#pl-q2').onkeydown = e => { if (e.key == 'Enter' && rows[0]) { pick(rows[0]); e.target.blur(); } };
   $('#pl-wxwin').onclick = () => wxUseClear(); $('#pl-wxall').onclick = () => setCapture('', '');
-  $('#pl-order').onclick = editOrder; $('#pl-hide').onclick = e => { e.preventDefault(); window.cosmosHidePlanner && cosmosHidePlanner(); };
+  $('#pl-order').onclick = editOrder; if ($('#pl-hide')) $('#pl-hide').onclick = e => { e.preventDefault(); window.cosmosHidePlanner && cosmosHidePlanner(); };
+  if (SA) { $('#pl-shot').style.display = 'none'; }
   $('#pl-fd').open = true;
   const prefs = S.prefs; $('#pl-cap').value = prefs.cap; $('#pl-minalt').value = prefs.minAlt; $('#pl-mode').value = prefs.mode;
   $('#pl-edit').onclick = () => editLoc(S.locations.find(l => l.id == S.active)); $('#pl-new').onclick = () => editLoc(null);
@@ -684,7 +687,7 @@ function drawDetail() {
     (() => { const c = scoreAll(), r = scoreParts(o, c), lab = Object.fromEntries(FACT); return ['Score', `${Math.round(r.total)} of 100<br><small>${r.parts.map(([k, v]) => `${lab[k]} ${Math.round(v * 100)}%`).join(' &middot; ')}${r.gate < .995 ? ` &middot; few usable hours: score x${r.gate.toFixed(2)}` : ''}</small>`]; })(),
     (o.raw[12] || '').trim() ? ['Also known as', esc((o.raw[12] || '').split(';').filter(Boolean).join(', '))] : null,
     ['Position (J2000)', `RA ${(o.ra0 / 15).toFixed(3)} h, Dec ${o.dec0.toFixed(2)}°`],
-    ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet' + (o.inFrame.length ? ` (inside the frame of ${o.inFrame.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ')})` : '')]
+    SA ? null : ['Photographed', shots.length ? shots.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ') : 'not yet' + (o.inFrame.length ? ` (inside the frame of ${o.inFrame.map(p => `<a href="#photo/${encodeURIComponent(p.id)}" style="color:inherit">${esc(p.title)}</a>`).join(', ')})` : '')]
   ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   paintCanvases(); paintYear();
 }
@@ -924,13 +927,13 @@ function editFov() {
 <div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label><label title="The widest mosaic you would shoot, in frame widths. 2 means two frames wide, 1.8 means 1.8 frame widths.">Mosaic limit, width (x frame)<input id="fv-mw" type="number" step="any" min="1"></label><label title="The tallest mosaic you would shoot, in frame heights.">Mosaic limit, height (x frame)<input id="fv-mh" type="number" step="any" min="1"></label></div>
 <div class="g2"><label title="The diameter of the telescope's aperture. The scale is built for 50 mm (a Vespera Pro); a different aperture shifts it by 2.5 log10 of the diameter ratio (twice the aperture is about 0.75 mag, a quarter of the exposure). Empty means no shift">Aperture (mm, optional)<input id="fv-ap" type="number" step="1" min="10" max="2000"></label><span></span></div>
 <div class="g2"><label title="Added on top of the scale. Positive means this telescope reaches fainter targets, negative means it does not. Leave empty or 0 for no change">Extra sensitivity, all targets (mag)<input id="fv-sens" type="number" step="0.1" min="-3" max="3"></label><label title="Added on top, for narrowband targets only (for example a stronger narrowband filter, or a dual band filter in the optical path). Leave empty or 0 for no change">Extra for narrowband targets (mag)<input id="fv-sensnb" type="number" step="0.1" min="-3" max="3"></label></div><div class="msg" id="fv-cal"></div>
-<div class="bt"><button class="b" id="fv-save">Save as new / update</button><button class="b" id="fv-chk">Check the scale</button><button class="b" id="fv-close">Close</button></div></div>`;
+<div class="bt"><button class="b" id="fv-save">Save as new / update</button>${SA ? '' : '<button class="b" id="fv-chk">Check the scale</button>'}<button class="b" id="fv-close">Close</button></div></div>`;
   m.classList.add('open'); let id = cur?.id || null;
   const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-ap').value = f && +f.ap > 0 ? f.ap : ''; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; $('#fv-sensnb').value = f && f.sensnb != null && f.sensnb !== '' ? f.sensnb : ''; { const ap = +f?.ap; $('#fv-cal').textContent = ap >= 10 ? `The scale is built for a ${DREF} mm telescope. Your ${ap} mm aperture shifts it by ${(2.5 * Math.log10(ap / DREF) >= 0 ? '+' : '') + (2.5 * Math.log10(ap / DREF)).toFixed(2)} mag, so exposure estimates are ${(1 / Math.pow(ap / DREF, 2)).toFixed(2)} times the ${DREF} mm figures.` : `No aperture entered, so the scale is used as it is (built for a ${DREF} mm telescope such as the Vespera Pro).`; } };
   fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
   $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); const av = parseFloat($('#fv-ap').value); if (av >= 10) f.ap = Math.min(2000, av); else delete f.ap; const nv = parseFloat($('#fv-sensnb').value); if (isNaN(nv)) delete f.sensnb; else f.sensnb = Math.max(-3, Math.min(3, nv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
-  $('#fv-chk').onclick = scaleCheck;
+  if ($('#fv-chk')) $('#fv-chk').onclick = scaleCheck;
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }
 function fovMenu(sel2) { const v = sel2 ?? ($('#pl-fov').value || S.prefs.fov || ''); $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; if (sel2 != null && $('#pl-fov').value != (S.prefs.fov || '')) rememberFov(); }
@@ -1180,7 +1183,7 @@ async function open() {
     loaded = true; load(); paintListsFilter();
     $('#pl-list').innerHTML = '<p class="msg">Loading the object catalogue...</p>';
     try {
-      const [o, c] = await Promise.all([fetch('data/objects.json?v=' + VER).then(r => r.json()), fetch('catalog.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => [])]);
+      const [o, c] = await Promise.all([fetch('data/objects.json?v=' + VER).then(r => r.json()), SA ? [] : fetch('catalog.json', { cache: 'no-cache' }).then(r => r.json()).catch(() => [])]);
       objs = o.o.map(raw => ({ raw })); photos = c; prep();
     } catch (e) { $('#pl-list').innerHTML = '<p class="msg">The object catalogue could not be loaded (data/objects.json). Run: python3 tools/build_objects.py</p>'; loaded = false; return; }
     fetch('data/sky.json?v=' + VER).then(r => r.json()).then(s => { sky = s; paintCanvases(); }).catch(() => { });

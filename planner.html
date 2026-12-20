@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Astro planner</title>
+<meta name="description" content="Plan deep-sky imaging against your own horizon, location and telescope.">
+<style>html,body{margin:0;height:100%;background:#04060c;color:#e9e5d8;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}#boot{padding:6rem 1.4rem;color:#8a95b0}</style>
+</head><body data-tab="planner">
+<header><div><h1>Astro planner</h1><p class="by">When is a target above your horizon, and how good is the night for it?</p></div></header>
+<main id="planner"><p id="boot">Loading the planner...</p></main>
+<script>
+/* A standalone page for the Planner: no gallery, no sky map, no tabs and no photographs.
+   It does not repeat anything from the main site. The look and the version number are read from index.html when the page opens,
+   and the program is the same planner.js, so a change to planner.js (and the version number in index.html) reaches both pages. */
+(async () => {
+  const fail = m => { document.getElementById('planner').innerHTML = '<p id="boot">' + m + '</p>'; };
+  let html = '';
+  try { const r = await fetch('index.html', { cache: 'no-cache' }); if (!r.ok) throw 0; html = await r.text(); } catch (e) { return fail('The planner could not be loaded. Please try again in a moment.'); }
+  const ver = (html.match(/const V='([^']*)'/) || [])[1] || String(Math.floor(Date.now() / 864e5));
+  const css = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  const g = document.createElement('script'); g.textContent = "const V='" + ver.replace(/[^\w.-]/g, '') + "';window.PLANNER_STANDALONE=true;"; document.head.appendChild(g);
+  const sc = document.createElement('script'); sc.src = 'planner.js?v=' + ver;
+  sc.onload = () => Planner.open(); sc.onerror = () => fail('The planner program could not be loaded (planner.js).');
+  document.head.appendChild(sc);
+})();
+</script>
+</body></html>

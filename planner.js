@@ -430,7 +430,7 @@ function paintAuth(saved) {
   const a = $('#pl-auth'); if (!a) return;
   a.innerHTML = Sync.state == 'in' ? `<span>${esc(Sync.user.displayName || Sync.user.email)}${saved ? ' · saved' : ''}</span><button data-a="out">Sign out</button>`
     : Sync.state == 'out' ? `<span>Saved on this device only</span><button data-a="in">Sign in with Google to keep it in your account</button>`
-    : Sync.state == 'loading' ? '<span>Connecting...</span>' : '<span>Saved on this device only</span>';
+    : Sync.state == 'loading' ? '<span>Connecting...</span>' : SA ? '<span>Your locations and settings are saved in this browser only</span>' : '<span>Saved on this device only</span>';
 }
 
 // ---------- objects
@@ -1187,7 +1187,8 @@ async function open() {
       objs = o.o.map(raw => ({ raw })); photos = c; prep();
     } catch (e) { $('#pl-list').innerHTML = '<p class="msg">The object catalogue could not be loaded (data/objects.json). Run: python3 tools/build_objects.py</p>'; loaded = false; return; }
     fetch('data/sky.json?v=' + VER).then(r => r.json()).then(s => { sky = s; paintCanvases(); }).catch(() => { });
-    const sc = document.createElement('script'); sc.src = 'firebase-config.js?v=' + VER; sc.onload = () => Sync.init(); sc.onerror = () => paintAuth(); document.head.appendChild(sc);
+    if (SA) paintAuth();   // the standalone page never signs in or syncs: nothing leaves the visitor's browser
+    else { const sc = document.createElement('script'); sc.src = 'firebase-config.js?v=' + VER; sc.onload = () => Sync.init(); sc.onerror = () => paintAuth(); document.head.appendChild(sc); }
     refreshAll();
   } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
 }

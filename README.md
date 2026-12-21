@@ -643,6 +643,6 @@ In the Planner list, the green check mark on a photographed object is a link ("â
 
 - **It uses the same `planner.js`.** Nothing is repeated, so you only ever change `planner.js`. The page reads the look and the version number (`const V=...`) from `index.html` when it opens, so bumping `V` in `index.html` refreshes both pages. Its own file never needs editing for a planner change.
 - **No photographs.** It never loads `catalog.json`, so your photos do not appear there: the "Photographed" filter, the photo marks, "in frame of", "not yet photographed" in the score and "Check the scale" are all hidden.
-- **Everyone has their own data.** Locations, horizons, telescopes and lists are stored in each person's own browser. With Google sign-in they are stored under their own account and nobody can see another person's data (the Firestore rule only lets a user read and write their own document). A new visitor starts at "Add your first location".
-- **Where it needs files.** `planner.html` sits next to `index.html`, so `planner.js`, `report.js`, `solar.js`, `trace.js`, `firebase-config.js` and `data/` are found as usual.
+- **No sign-in and no sync.** The standalone page never loads `firebase-config.js`, never signs in and never contacts your Firebase project, so friends' data never reaches your database and uses none of your quota. Locations, horizons, telescopes and lists are stored in each person's own browser only (the top row says so). A new visitor starts at "Add your first location". Clearing the browser's site data removes them, and "Manage lists" can copy a list as text.
+- **Where it needs files.** `planner.html` sits next to `index.html`, so `planner.js`, `report.js`, `solar.js`, `trace.js` and `data/` are found as usual.
 

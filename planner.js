@@ -143,7 +143,8 @@ function tf(tz, kind) { const k = tz + kind; return fmtCache[k] ||= new Intl.Dat
 const clock = (ms, tz) => tf(tz, 'h').format(ms);
 const minutesOf = (ms, tz) => { const [h, m] = tf(tz, 'min').format(ms).split(':').map(Number); return h * 60 + m; };
 const tzOk = tz => { try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return true; } catch { return false; } };
-const todayAt = tz => { const n = Date.now(), p = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(n), h = +new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(n); if (h >= 12) return p; const [y, m, d] = p.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10); };
+// 'Tonight': before 6 AM local time it is still the night that began yesterday evening; from 6 AM on, it is the coming night.
+const todayAt = tz => { const n = Date.now(), p = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(n), h = +new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(n); if (h >= 6) return p; const [y, m, d] = p.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10); };
 
 // Catalogue positions are for the year 2000; move them to the date being planned (the shift is up to about 0.4 degrees today).
 function precess(ms) {

@@ -1,0 +1,39 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Unchanged: each signed-in user's own data (the stringing app).
+    match /users/{userId}/{collection}/{docId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    function signedIn() { return request.auth != null; }
+    function isOwner()  { return signedIn() && request.auth.uid == 'E7I0MH86LfRMGNYKsJL8LuTiBG73'; }
+    function approved() { return signedIn() && exists(/databases/$(database)/documents/allowed/$(request.auth.uid)); }
+
+    // The Planner's saved locations, telescopes and lists: only the owner and approved people, and only their own document.
+    match /plannerUsers/{userId} {
+      allow read, write: if signedIn() && request.auth.uid == userId && (isOwner() || approved());
+      allow delete: if isOwner();   // so "Remove and delete their data" works
+    }
+
+    // People the owner has approved. One document per user, named by their user ID. Only the owner writes.
+    match /allowed/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow list, write: if isOwner();
+    }
+
+    // Requests for access. One document per user, so nobody can flood the list. The owner approves or declines in the Planner.
+    match /requests/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'at', 'status'])
+        && request.resource.data.status == 'pending';
+      allow update: if isOwner()
+        || (signedIn() && request.auth.uid == uid && resource.data.status != 'denied'
+            && request.resource.data.keys().hasOnly(['email', 'name', 'at', 'status'])
+            && request.resource.data.status == 'pending');
+      allow get: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow list, delete: if isOwner();
+    }
+  }
+}

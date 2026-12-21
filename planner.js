@@ -190,8 +190,12 @@ function merge(a, b) {   // combine two copies of the data (this device and the 
 }
 
 // ---------- sign-in and cloud copy (Firebase, same idea as your stringing app). Without firebase-config.js it stays on this device.
+// Saving to Google needs the owner's approval: anyone can sign in and use the planner on their own device, but only people the owner has approved
+// (a document in the 'allowed' collection) can save to the owner's Firebase. Requests go in the 'requests' collection; the owner (OWNER_UID) approves them below.
+// The Firestore rules enforce all of this; the checks here only decide what to show.
+const OWNER_UID = 'E7I0MH86LfRMGNYKsJL8LuTiBG73';
 const Sync = {
-  state: 'off', user: null, api: null,
+  state: 'off', user: null, api: null, access: 'checking', pending: 0,
   async init() {
     const cfg = window.PLANNER_FIREBASE; if (!cfg || !cfg.apiKey) return;
     this.state = 'loading'; paintAuth();
@@ -200,8 +204,39 @@ const Sync = {
       const [app, auth, fs] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
       const a = app.getApps().find(x => x.name == 'planner') || app.initializeApp(cfg, 'planner');
       this.api = { auth: auth.getAuth(a), db: fs.getFirestore(a), ...auth, ...fs };
-      this.api.onAuthStateChanged(this.api.auth, async u => { this.user = u; this.state = u ? 'in' : 'out'; paintAuth(); if (u) await this.pull(); });
+      this.api.onAuthStateChanged(this.api.auth, async u => { this.user = u; this.state = u ? 'in' : 'out'; this.access = 'checking'; this.pending = 0; paintAuth(); if (u) { await this.checkAccess(); if (this.access == 'ok') await this.pull(); } });
     } catch (e) { console.warn('Planner sign-in unavailable', e); this.state = 'off'; paintAuth(); }
+  },
+  // 'ok' (owner or approved), 'none' (not asked yet), 'requested' (waiting), 'denied'
+  async checkAccess() {
+    const A = this.api, db = A.db, uid = this.user.uid;
+    try {
+      if (uid == OWNER_UID || (await A.getDoc(A.doc(db, 'allowed', uid))).exists()) this.access = 'ok';
+      else { const r = await A.getDoc(A.doc(db, 'requests', uid)); this.access = !r.exists() ? 'none' : r.data().status == 'denied' ? 'denied' : 'requested'; }
+    } catch (e) { console.warn('Planner access check failed', e); this.access = 'none'; }
+    paintAuth();
+    if (uid == OWNER_UID) this.countRequests();
+  },
+  async requestAccess() {
+    try { const u = this.user; await this.api.setDoc(this.api.doc(this.api.db, 'requests', u.uid), { email: u.email || '', name: u.displayName || '', at: Date.now(), status: 'pending' }); this.access = 'requested'; paintAuth(); note('Request sent. You can keep using the planner on this device meanwhile.'); }
+    catch (e) { note('Could not send the request: ' + (e.code || e.message)); }
+  },
+  // owner only
+  async lists() {
+    const A = this.api, get = async c => (await A.getDocs(A.collection(A.db, c))).docs.map(d => ({ uid: d.id, ...d.data() })).sort((x, y) => (y.at || 0) - (x.at || 0));
+    return { reqs: await get('requests'), allowed: await get('allowed') };
+  },
+  async countRequests() { try { this.pending = (await this.lists()).reqs.filter(r => r.status != 'denied').length; } catch (e) { this.pending = 0; } paintAuth(); },
+  async decide(uid, what, who) {
+    const A = this.api, db = A.db;
+    try {
+      if (what == 'approve') { await A.setDoc(A.doc(db, 'allowed', uid), { email: who.email || '', name: who.name || '', at: Date.now() }); await A.deleteDoc(A.doc(db, 'requests', uid)); }
+      else if (what == 'deny') await A.setDoc(A.doc(db, 'requests', uid), { email: who.email || '', name: who.name || '', at: who.at || Date.now(), status: 'denied' });
+      else if (what == 'dismiss') await A.deleteDoc(A.doc(db, 'requests', uid));
+      else if (what == 'remove') await A.deleteDoc(A.doc(db, 'allowed', uid));
+      else if (what == 'wipe') { await A.deleteDoc(A.doc(db, 'allowed', uid)); await A.deleteDoc(A.doc(db, 'plannerUsers', uid)); }
+    } catch (e) { note('Could not do that: ' + (e.code || e.message)); }
+    await this.countRequests(); adminPanel();
   },
   async signIn() { try { await this.api.signInWithPopup(this.api.auth, new this.api.GoogleAuthProvider()); } catch (e) { note('Sign-in did not finish: ' + (e.code || e.message)); } },
   async signOut() { await this.api.signOut(this.api.auth); },
@@ -221,7 +256,7 @@ const Sync = {
     try { if (await this.sync(true)) refreshAll(); paintAuth(true); } catch (e) { note('Could not read your saved locations: ' + (e.code || e.message)); }
   },
   async push() {
-    if (this.state != 'in') return;
+    if (this.state != 'in' || this.access != 'ok') return;
     try { if (await this.sync(false)) refreshAll(); paintAuth(true); } catch (e) { note('Could not save to your account: ' + (e.code || e.message)); }
   }
 };
@@ -423,14 +458,35 @@ function build() {
   $('#pl-q').onkeydown = e => { if (e.key == 'Enter' && rows[0]) pick(rows[0]); };
   $('#pl-reset').onclick = () => { $('#pl-q2').value = ''; $('#pl-q').value = $('#pl-mag').value = $('#pl-smin').value = $('#pl-smax').value = $('#pl-hours').value = ''; $('#pl-fit').value = $('#pl-shot').value = $('#pl-month').value = ''; $('#pl-fmin').value = $('#pl-fmax').value = ''; $('#pl-fitc').style.display = 'none'; $('#pl-mspan').value = '0'; $('#pl-skip').checked = false; $('#pl-zero').checked = false; $('#pl-sort').value = 'score'; $$('.pl-cat,.pl-type,.pl-list,.pl-mf').forEach(c => c.checked = false); $$('#pl-kall,.pl-kind').forEach(c => c.checked = true); $('#pl-ease').value = ''; $('#pl-eznd').checked = true; $('#pl-from').value = $('#pl-to').value = ''; refilter(); recompute(); };
   $('#pl-date').value = '';
-  $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); };
+  $('#pl-auth').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a == 'in') Sync.signIn(); if (b.dataset.a == 'out') Sync.signOut(); if (b.dataset.a == 'req') Sync.requestAccess(); if (b.dataset.a == 'chk') Sync.checkAccess().then(() => Sync.access == 'ok' && Sync.pull()); if (b.dataset.a == 'adm') adminPanel(); };
   addEventListener('resize', () => { if (document.body.dataset.tab == 'planner') drawDetail(); });
 }
 function paintAuth(saved) {
   const a = $('#pl-auth'); if (!a) return;
-  a.innerHTML = Sync.state == 'in' ? `<span>${esc(Sync.user.displayName || Sync.user.email)}${saved ? ' · saved' : ''}</span><button data-a="out">Sign out</button>`
+  const who = Sync.user ? esc(Sync.user.displayName || Sync.user.email) : '', out = '<button data-a="out">Sign out</button>';
+  a.innerHTML = Sync.state == 'in' ? (Sync.access == 'ok' ? `<span>${who}${saved ? ' · saved' : ''}</span>${Sync.user.uid == OWNER_UID ? `<button data-a="adm">Access requests${Sync.pending ? ' (' + Sync.pending + ')' : ''}</button>` : ''}${out}`
+      : Sync.access == 'checking' ? `<span>${who} · checking access...</span>`
+      : Sync.access == 'requested' ? `<span>${who} · access requested, waiting for approval. Saved on this device only.</span><button data-a="chk">Check again</button>${out}`
+      : Sync.access == 'denied' ? `<span>${who} · your request was not approved. Saved on this device only.</span>${out}`
+      : `<span>${who} · not approved yet for saving to Google. Saved on this device only.</span><button data-a="req">Request access</button>${out}`)
     : Sync.state == 'out' ? `<span>Saved on this device only</span><button data-a="in">Sign in with Google to keep it in your account</button>`
-    : Sync.state == 'loading' ? '<span>Connecting...</span>' : SA ? '<span>Your locations and settings are saved in this browser only</span>' : '<span>Saved on this device only</span>';
+    : Sync.state == 'loading' ? '<span>Connecting...</span>' : '<span>Saved on this device only</span>';
+}
+// the owner's list of requests and approved people
+async function adminPanel() {
+  const m = $('#pl-modal'); m.classList.add('open');
+  m.innerHTML = '<div class="box"><h2>Access to saving</h2><p class="msg">Loading...</p></div>';
+  let L; try { L = await Sync.lists(); } catch (e) { m.innerHTML = `<div class="box"><h2>Access to saving</h2><p class="msg">Could not load the list: ${esc(e.code || e.message)}</p><div class="bt"><button class="b" id="ad-x">Close</button></div></div>`; $('#ad-x').onclick = () => m.classList.remove('open'); return; }
+  const dt = t => t ? new Date(t).toLocaleDateString() : '', row = (r, btns) => `<tr style="border-top:1px solid #333"><td>${esc(r.name || '(no name)')}</td><td>${esc(r.email)}</td><td>${dt(r.at)}</td><td style="white-space:nowrap">${btns}</td></tr>`;
+  const bt = (act, uid, txt) => `<button class="b" data-act="${act}" data-uid="${esc(uid)}" style="margin-right:.3rem">${txt}</button>`;
+  m.innerHTML = `<div class="box"><h2>Access to saving</h2>
+<p class="msg">Anyone can use the planner on their own device. Only people you approve can save to your Google account. Only you (this account) can approve, deny or remove.</p>
+<h3>Requests</h3><div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:.85rem">${L.reqs.map(r => row(r, (r.status == 'denied' ? '<span class="dim">declined</span> ' : bt('approve', r.uid, 'Approve') + bt('deny', r.uid, 'Deny')) + (r.status == 'denied' ? bt('approve', r.uid, 'Approve') : '') + bt('dismiss', r.uid, 'Delete request'))).join('') || '<tr><td class="dim">No requests.</td></tr>'}</table></div>
+<h3>Approved people</h3><div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:.85rem">${L.allowed.map(r => row(r, bt('remove', r.uid, 'Remove access') + bt('wipe', r.uid, 'Remove and delete their data'))).join('') || '<tr><td class="dim">Nobody yet.</td></tr>'}</table></div>
+<div class="bt"><button class="b" id="ad-x">Close</button></div></div>`;
+  $('#ad-x').onclick = () => m.classList.remove('open');
+  m.onclick = e => { const b = e.target.closest('button[data-act]'); if (!b) return; const r = [...L.reqs, ...L.allowed].find(x => x.uid == b.dataset.uid) || {};
+    if (b.dataset.act == 'wipe' && !confirm('Remove access and delete everything they saved in your Google account?')) return; Sync.decide(b.dataset.uid, b.dataset.act, r); };
 }
 
 // ---------- objects
@@ -1187,8 +1243,7 @@ async function open() {
       objs = o.o.map(raw => ({ raw })); photos = c; prep();
     } catch (e) { $('#pl-list').innerHTML = '<p class="msg">The object catalogue could not be loaded (data/objects.json). Run: python3 tools/build_objects.py</p>'; loaded = false; return; }
     fetch('data/sky.json?v=' + VER).then(r => r.json()).then(s => { sky = s; paintCanvases(); }).catch(() => { });
-    if (SA) paintAuth();   // the standalone page never signs in or syncs: nothing leaves the visitor's browser
-    else { const sc = document.createElement('script'); sc.src = 'firebase-config.js?v=' + VER; sc.onload = () => Sync.init(); sc.onerror = () => paintAuth(); document.head.appendChild(sc); }
+    const sc = document.createElement('script'); sc.src = 'firebase-config.js?v=' + VER; sc.onload = () => Sync.init(); sc.onerror = () => paintAuth(); document.head.appendChild(sc);
     refreshAll();
   } else if (built) { setTimeout(() => { drawDetail(); }, 0); }
 }

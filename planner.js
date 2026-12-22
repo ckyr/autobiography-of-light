@@ -451,7 +451,7 @@ function build() {
   for (const id of ['#pl-q', '#pl-mag', '#pl-smin', '#pl-smax', '#pl-fov', '#pl-fit', '#pl-fmin', '#pl-fmax', '#pl-month', '#pl-mspan', '#pl-shot', '#pl-hours', '#pl-zero', '#pl-skip', '#pl-sort']) $(id).oninput = () => { shown = 300; refilter(); };
   $$('.pl-cat,.pl-type').forEach(c => c.oninput = () => { shown = 300; refilter(); });
   paintListsFilter(); $('#pl-lman').onclick = editLists;
-  $('#pl-fov').addEventListener('input', () => { rememberFov(); if (sel) paintImg(sel); });
+  $('#pl-fov').addEventListener('input', () => { rememberFov(); applyFovLimits(); if (sel) paintImg(sel); });
   $('#pl-fit').addEventListener('input', () => { $('#pl-fitc').style.display = $('#pl-fit').value == 'custom' ? 'flex' : 'none'; });
   const paintW = () => { const W = { ...W0, ...(S.prefs.weights || {}) }; $$('.pl-w').forEach(i => i.value = W[i.dataset.k]); }; paintW();
   $$('.pl-w').forEach(i => i.oninput = () => { S.prefs = { ...S.prefs, weights: { ...W0, ...(S.prefs.weights || {}), [i.dataset.k]: Math.max(0, +i.value || 0) } }; S.prefsAt = Date.now(); save(); refilter(); });
@@ -702,10 +702,10 @@ function pick(o, quiet) { sel = o; $$('.r[data-i]').forEach(b => b.setAttribute(
 // ---------- one object: sky dome, altitude chart, facts
 let tIdx = null, track = null;
 function trackOf(o, L) {
-  const n = Math.floor((night.end - night.start) / STEP) + 1, cap = S.prefs.cap, minA = S.prefs.minAlt, out = { n, alt: [], az: [], st: [] };
+  const n = Math.floor((night.end - night.start) / STEP) + 1, cap = S.prefs.cap, minA = S.prefs.minAlt, out = { n, alt: [], az: [], st: [], why: [] };
   for (let i = 0; i < n; i++) {
     const t = night.start + i * STEP, [alt, az] = altAz(o.ra, o.dec, lstDeg(t, L.lon), L.lat), h = hzAt(L, az);
-    out.alt.push(alt); out.az.push(az); out.st.push(alt <= 0 ? 0 : alt < Math.max(h, minA) ? 1 : alt >= cap ? 3 : 2);   // 0 below the horizon, 1 behind an obstruction, 2 usable, 3 above the limit
+    out.alt.push(alt); out.az.push(az); out.why.push(alt <= 0 ? 0 : (alt < h ? 1 : 0) | (alt < minA ? 2 : 0)); out.st.push(alt <= 0 ? 0 : alt < Math.max(h, minA) ? 1 : alt >= cap ? 3 : 2);   // 0 below the horizon, 1 behind an obstruction or under the minimum altitude (why: bit 1 obstruction, bit 2 minimum), 2 usable, 3 above the limit
   }
   return out;
 }
@@ -718,7 +718,7 @@ function drawDetail() {
   if (!$('#pl-dome')) {
     d.innerHTML = `<div class="card"><div style="display:flex;gap:.6rem;justify-content:space-between;align-items:flex-start"><h2 id="pl-title" style="font:italic 1.5rem var(--serif);margin:0"></h2><button class="b" id="pl-lbtn" style="flex:none"></button></div><div class="sub dim" id="pl-sub"></div>
 <canvas id="pl-dome"></canvas>
-<div class="key"><span><i style="background:#ffd34d"></i>clear of obstructions</span><span><i style="background:#ff5a4a"></i>above the altitude limit</span><span><i style="background:#7b8296"></i>behind an obstruction</span><span><i style="background:#2a3557;border:1px dashed #6c7fb3"></i>your obstructions</span></div>
+<div class="key"><span><i style="background:#ffd34d"></i>clear of obstructions</span><span><i style="background:#ff5a4a"></i>above the maximum altitude (red line)</span><span><i style="background:#7b8296"></i>behind an obstruction or below the minimum altitude</span><span class="pl-minkey"><i style="background:#6ea8ff"></i>minimum altitude (blue line)</span><span><i style="background:#2a3557;border:1px dashed #6c7fb3"></i>your obstructions</span></div>
 <label class="dim" style="font-size:.8rem">Time: <b id="pl-tt" style="color:var(--ink)"></b></label><input type="range" id="pl-t" min="0" step="1">
 <canvas id="pl-alt" style="margin-top:.6rem"></canvas>
 <dl class="facts" id="pl-facts"></dl></div>
@@ -730,11 +730,11 @@ function drawDetail() {
   { const b = $('#pl-lbtn'), n = listsOf(o).length; b.innerHTML = (n ? '&#9733; ' : '&#9734; ') + 'Lists' + (n ? ` (${n})` : ''); b.onclick = () => listMenu(o, b); }
   $('#pl-title').textContent = o.name; $('#pl-sub').textContent = `${TYPES[o.type] || o.type} in ${o.con}`;
   const sl = $('#pl-t'); sl.max = tr.n - 1; sl.value = tIdx;
-  const runs = (pred) => { const r = []; let a = -1; for (let i = 0; i <= tr.n; i++) { const ok = i < tr.n && pred(tr.st[i]); if (ok && a < 0) a = i; if (!ok && a >= 0) { r.push(`${clock(night.start + a * STEP, L.tz)} to ${clock(night.start + (i - 1) * STEP, L.tz)}`); a = -1; } } return r.join(', ') || 'none'; };
+  const runs = (pred) => { const r = []; let a = -1; for (let i = 0; i <= tr.n; i++) { const ok = i < tr.n && pred(tr.st[i], i); if (ok && a < 0) a = i; if (!ok && a >= 0) { r.push(`${clock(night.start + a * STEP, L.tz)} to ${clock(night.start + (i - 1) * STEP, L.tz)}`); a = -1; } } return r.join(', ') || 'none'; };
   const fov = fovSel(), shots = o.shots;
   $('#pl-facts').innerHTML = [
-    ['Usable', `${s.use.toFixed(1)} h (${runs(v => v == 2)})`], s.hi > 0 ? ['Above the limit', `<span class="warn">${s.hi.toFixed(1)} h above ${S.prefs.cap}° (${runs(v => v == 3)})</span>`] : null,
-    ['Behind obstructions', runs(v => v == 1)], ['Highest point', `${Math.round(Math.max(...tr.alt))}° at ${clock(night.start + tr.alt.indexOf(Math.max(...tr.alt)) * STEP, L.tz)}`],
+    ['Usable', `${s.use.toFixed(1)} h (${runs(v => v == 2)})`], s.hi > 0 ? ['Above the maximum', `<span class="warn">${s.hi.toFixed(1)} h above ${S.prefs.cap}° (${runs(v => v == 3)})</span>`] : null,
+    ['Behind obstructions', runs((v, i) => v == 1 && (tr.why[i] & 1))], S.prefs.minAlt > 0 ? [`Below the minimum (${S.prefs.minAlt}°)`, runs((v, i) => v == 1 && (tr.why[i] & 2))] : null, ['Highest point', `${Math.round(Math.max(...tr.alt))}° at ${clock(night.start + tr.alt.indexOf(Math.max(...tr.alt)) * STEP, L.tz)}`],
     o.mag != null ? ['Magnitude', o.mag] : null, o.maj ? ['Size', `${o.maj >= 60 ? (o.maj / 60).toFixed(2) + '°' : o.maj + '′'}${o.min ? ' × ' + (o.min >= 60 ? (o.min / 60).toFixed(2) + '°' : o.min + '′') : ''}`] : null,
     fov && o.maj ? ['In your frame', `${Math.round(o.maj / (Math.min(fov.w, fov.h) * 60) * 100)}% of the short side of ${esc(fov.name)}${o.maj > Math.min(fov.w, fov.h) * 60 * .9 ? ' (needs a mosaic' + (o.maj > mosaicOf(fov).long ? ', more than your telescope\'s mosaic limit' : '') + ')' : o.maj < Math.min(fov.w, fov.h) * 6 ? ' (small)' : ''}`] : null,
     ['Imaging', `${KIND_TXT[kindOf(o)][1]}, judged from the object type`],
@@ -750,7 +750,10 @@ function drawDetail() {
 }
 function setup(c, h) { const w = c.clientWidth || 400, r = devicePixelRatio || 1; c.width = Math.round(w * r); c.height = Math.round(h * r); c.style.height = h + 'px'; const x = c.getContext('2d'); x.setTransform(r, 0, 0, r, 0, 0); return [x, w, h]; }
 function paintCanvases() {
-  const L = loc(), o = sel; if (!L || !o || !track || !$('#pl-dome') || !$('#pl-dome').offsetParent) return; const tr = track, t = night.start + tIdx * STEP; $('#pl-tt').textContent = clock(t, L.tz) + ` (${Math.round(tr.alt[tIdx])}° up, ${tr.st[tIdx] == 1 ? 'behind an obstruction' : tr.st[tIdx] == 0 ? 'below the horizon' : tr.st[tIdx] == 3 ? 'above the limit' : 'clear'})`;
+  const L = loc(), o = sel; if (!L || !o || !track || !$('#pl-dome') || !$('#pl-dome').offsetParent) return; const tr = track, t = night.start + tIdx * STEP; { const i = tIdx, az = tr.az[i], dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'], dir = dirs[Math.round(az / 22.5) % 16], st = tr.st[i], wy = tr.why[i], mn = S.prefs.minAlt;
+    const state = st == 0 ? 'below the horizon' : st == 3 ? `above the maximum altitude of ${S.prefs.cap}°` : st == 1 ? [wy & 1 ? 'behind an obstruction' : '', wy & 2 ? `below the minimum altitude of ${mn}°` : ''].filter(Boolean).join(' and ') : 'clear';
+    $('#pl-tt').textContent = clock(t, L.tz) + ` (${Math.round(tr.alt[i])}° up, azimuth ${Math.round(az)}° ${dir}, ${state})`; }
+  { const mk = $('.pl-minkey'); if (mk) mk.style.display = S.prefs.minAlt > 0 ? '' : 'none'; }
   // sky dome: zenith in the middle, north up, east on the left (as you see it looking up)
   const size = Math.min($('#pl-dome').parentElement.clientWidth - 24, 560), cv = $('#pl-dome'); cv.style.maxWidth = size + 'px'; const [x, w, h] = setup(cv, size), cx = w / 2, cy = h / 2, R = Math.min(cx, cy) - 18, cap = S.prefs.cap;
   const P = (alt, az) => { const r = R * (90 - alt) / 90; return [cx - r * Math.sin(az * D), cy - r * Math.cos(az * D)]; };
@@ -767,6 +770,7 @@ function paintCanvases() {
   const pa = Math.abs(L.lat), [px0, py0] = P(pa, L.lat >= 0 ? 0 : 180); x.strokeStyle = '#7f95c9'; x.beginPath(); x.arc(px0, py0, 4, 0, 7); x.stroke(); x.fillStyle = '#9db4ff'; x.font = '10px system-ui'; x.fillText(L.lat >= 0 ? 'N pole' : 'S pole', px0 + 6, py0 + 3);
   // altitude limit ring
   x.setLineDash([4, 4]); x.strokeStyle = '#ff5a4a66'; x.beginPath(); x.arc(cx, cy, R * (90 - cap) / 90, 0, 7); x.stroke(); x.setLineDash([]);
+  if (S.prefs.minAlt > 0) { x.setLineDash([4, 4]); x.strokeStyle = '#6ea8ff88'; x.beginPath(); x.arc(cx, cy, R * (90 - S.prefs.minAlt) / 90, 0, 7); x.stroke(); x.setLineDash([]); }   // minimum altitude ring
   // obstructions: everything between the real horizon and the drawn skyline
   x.beginPath(); x.arc(cx, cy, R, 0, 7); for (let a = 359; a >= 0; a--) { const [px, py] = P(hzAt(L, a), a); a == 359 ? x.moveTo(px, py) : x.lineTo(px, py); } x.closePath(); x.fillStyle = 'rgba(130,140,165,.38)'; x.fill('evenodd');
   x.strokeStyle = '#9aa6c4'; x.lineWidth = 1.2; x.beginPath(); for (let a = 0; a <= 360; a++) { const [px, py] = P(hzAt(L, a), a); a ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
@@ -783,6 +787,7 @@ function paintCanvases() {
   y.clearRect(0, 0, w2, h2); y.font = '10px system-ui'; y.fillStyle = '#8a95b0'; y.strokeStyle = '#18233f'; y.lineWidth = 1;
   for (const a of [0, 30, 60, 90]) { y.beginPath(); y.moveTo(ml, Y(a)); y.lineTo(ml + pw, Y(a)); y.stroke(); y.fillText(a + '°', 2, Y(a) + 3); }
   y.setLineDash([4, 4]); y.strokeStyle = '#ff5a4a99'; y.beginPath(); y.moveTo(ml, Y(cap)); y.lineTo(ml + pw, Y(cap)); y.stroke(); y.setLineDash([]);
+  if (S.prefs.minAlt > 0) { y.setLineDash([4, 4]); y.strokeStyle = '#6ea8ffaa'; y.beginPath(); y.moveTo(ml, Y(S.prefs.minAlt)); y.lineTo(ml + pw, Y(S.prefs.minAlt)); y.stroke(); y.setLineDash([]); }
   y.beginPath(); y.moveTo(X(0), Y(0)); for (let i = 0; i < tr.n; i++) y.lineTo(X(i), Y(Math.max(hzAt(L, tr.az[i]), S.prefs.minAlt))); y.lineTo(X(tr.n - 1), Y(0)); y.closePath(); y.fillStyle = 'rgba(130,140,165,.38)'; y.fill();   // what stands in the way, in the object's direction
   y.lineWidth = 3; y.lineCap = 'round';
   for (let i = 1; i < tr.n; i++) { const s0 = tr.st[i - 1], s1 = tr.st[i]; if (tr.alt[i] <= 0 && tr.alt[i - 1] <= 0) continue; y.strokeStyle = s0 == 3 || s1 == 3 ? COL[3] : s0 == 1 || s1 == 1 ? COL[1] : COL[2]; y.beginPath(); y.moveTo(X(i - 1), Y(Math.max(0, tr.alt[i - 1]))); y.lineTo(X(i), Y(Math.max(0, tr.alt[i]))); y.stroke(); }
@@ -979,21 +984,28 @@ function scaleCheck() {
 }
 function editFov() {
   const m = $('#pl-modal'), cur = fovSel();
-  m.innerHTML = `<div class="box"><h2>Fields of view</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. The mosaic limits say how many frames wide and tall the biggest mosaic is that you would shoot with it (2 and 2 by default; a telescope that only manages 1.8 times its frame can be set to 1.8). They are saved with your locations.</p>
+  m.innerHTML = `<div class="box"><h2>Telescope specifications</h2><p class="msg">The area of sky one frame of your telescope or camera covers, in degrees. The Planner compares each object's size with it. The mosaic limits say how many frames wide and tall the biggest mosaic is that you would shoot with it (2 and 2 by default; a telescope that only manages 1.8 times its frame can be set to 1.8). The two altitude fields are optional: when you pick this telescope, they fill in the minimum and maximum altitude filters. They are saved with your locations.</p>
 <div class="bt"><select id="fv-list" style="min-width:12rem"></select><button class="b" id="fv-del">Delete</button></div>
 <div class="g2"><label>Name<input id="fv-name" placeholder="My telescope"></label><span></span><label>Width (degrees)<input id="fv-w" type="number" step="any"></label><label>Height (degrees)<input id="fv-h" type="number" step="any"></label><label title="The widest mosaic you would shoot, in frame widths. 2 means two frames wide, 1.8 means 1.8 frame widths.">Mosaic limit, width (x frame)<input id="fv-mw" type="number" step="any" min="1"></label><label title="The tallest mosaic you would shoot, in frame heights.">Mosaic limit, height (x frame)<input id="fv-mh" type="number" step="any" min="1"></label></div>
+<div class="g2"><label title="Lowest altitude you will shoot at with this telescope. Fills in the Minimum altitude filter when you pick it. Empty leaves the filter as it is">Minimum altitude (degrees, optional)<input id="fv-minalt" type="number" step="1" min="0" max="60"></label><label title="Highest altitude you will shoot at with this telescope (for example where a mount or tripod gets awkward). Fills in the Altitude limit filter when you pick it. Empty leaves the filter as it is">Maximum altitude (degrees, optional)<input id="fv-cap" type="number" step="1" min="30" max="90"></label></div>
 <div class="g2"><label title="The diameter of the telescope's aperture. The scale is built for 50 mm (a Vespera Pro); a different aperture shifts it by 2.5 log10 of the diameter ratio (twice the aperture is about 0.75 mag, a quarter of the exposure). Empty means no shift">Aperture (mm, optional)<input id="fv-ap" type="number" step="1" min="10" max="2000"></label><span></span></div>
 <div class="g2"><label title="Added on top of the scale. Positive means this telescope reaches fainter targets, negative means it does not. Leave empty or 0 for no change">Extra sensitivity, all targets (mag)<input id="fv-sens" type="number" step="0.1" min="-3" max="3"></label><label title="Added on top, for narrowband targets only (for example a stronger narrowband filter, or a dual band filter in the optical path). Leave empty or 0 for no change">Extra for narrowband targets (mag)<input id="fv-sensnb" type="number" step="0.1" min="-3" max="3"></label></div><div class="msg" id="fv-cal"></div>
 <div class="bt"><button class="b" id="fv-save">Save as new / update</button>${SA ? '' : '<button class="b" id="fv-chk">Check the scale</button>'}<button class="b" id="fv-close">Close</button></div></div>`;
   m.classList.add('open'); let id = cur?.id || null;
-  const fill = () => { $('#fv-list').innerHTML = `<option value="">New field of view</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-ap').value = f && +f.ap > 0 ? f.ap : ''; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; $('#fv-sensnb').value = f && f.sensnb != null && f.sensnb !== '' ? f.sensnb : ''; { const ap = +f?.ap; $('#fv-cal').textContent = ap >= 10 ? `The scale is built for a ${DREF} mm telescope. Your ${ap} mm aperture shifts it by ${(2.5 * Math.log10(ap / DREF) >= 0 ? '+' : '') + (2.5 * Math.log10(ap / DREF)).toFixed(2)} mag, so exposure estimates are ${(1 / Math.pow(ap / DREF, 2)).toFixed(2)} times the ${DREF} mm figures.` : `No aperture entered, so the scale is used as it is (built for a ${DREF} mm telescope such as the Vespera Pro).`; } };
+  const fill = () => { $('#fv-list').innerHTML = `<option value="">New telescope</option>` + S.fovs.map(f => `<option value="${f.id}" ${f.id == id ? 'selected' : ''}>${esc(f.name)} (${f.w}° × ${f.h}°)</option>`).join(''); const f = S.fovs.find(f => f.id == id); $('#fv-name').value = f?.name || ''; $('#fv-w').value = f?.w || ''; $('#fv-h').value = f?.h || ''; $('#fv-mw').value = f ? (f.mw || 2) : 2; $('#fv-mh').value = f ? (f.mh || 2) : 2; $('#fv-ap').value = f && +f.ap > 0 ? f.ap : ''; $('#fv-minalt').value = f && f.minAlt != null ? f.minAlt : ''; $('#fv-cap').value = f && f.cap != null ? f.cap : ''; $('#fv-sens').value = f && f.sens != null && f.sens !== '' ? f.sens : ''; $('#fv-sensnb').value = f && f.sensnb != null && f.sensnb !== '' ? f.sensnb : ''; { const ap = +f?.ap; $('#fv-cal').textContent = ap >= 10 ? `The scale is built for a ${DREF} mm telescope. Your ${ap} mm aperture shifts it by ${(2.5 * Math.log10(ap / DREF) >= 0 ? '+' : '') + (2.5 * Math.log10(ap / DREF)).toFixed(2)} mag, so exposure estimates are ${(1 / Math.pow(ap / DREF, 2)).toFixed(2)} times the ${DREF} mm figures.` : `No aperture entered, so the scale is used as it is (built for a ${DREF} mm telescope such as the Vespera Pro).`; } };
   fill(); $('#fv-list').onchange = e => { id = e.target.value || null; fill(); };
-  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); const av = parseFloat($('#fv-ap').value); if (av >= 10) f.ap = Math.min(2000, av); else delete f.ap; const nv = parseFloat($('#fv-sensnb').value); if (isNaN(nv)) delete f.sensnb; else f.sensnb = Math.max(-3, Math.min(3, nv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); };
+  $('#fv-save').onclick = () => { const w = parseFloat($('#fv-w').value), h = parseFloat($('#fv-h').value), name = $('#fv-name').value.trim(), mw = parseFloat($('#fv-mw').value) || 2, mh = parseFloat($('#fv-mh').value) || 2; if (!name || !(w > 0) || !(h > 0) || mw < 1 || mh < 1) return note('Give it a name, a width and height above zero, and mosaic limits of 1 or more.'); let f = S.fovs.find(f => f.id == id); if (!f) { f = { id: uid() }; S.fovs.push(f); id = f.id; } Object.assign(f, { name, w, h, mw, mh, updated: Date.now() }); { const sv = parseFloat($('#fv-sens').value); if (isNaN(sv)) delete f.sens; else f.sens = Math.max(-3, Math.min(3, sv)); const av = parseFloat($('#fv-ap').value); if (av >= 10) f.ap = Math.min(2000, av); else delete f.ap; { const a = parseFloat($('#fv-minalt').value), b = parseFloat($('#fv-cap').value); if (isNaN(a)) delete f.minAlt; else f.minAlt = clamp(a, 0, 60); if (isNaN(b)) delete f.cap; else f.cap = clamp(b, 30, 90); } const nv = parseFloat($('#fv-sensnb').value); if (isNaN(nv)) delete f.sensnb; else f.sensnb = Math.max(-3, Math.min(3, nv)); } delete S.deleted[f.id]; save(); fill(); fovMenu(id); applyFovLimits(); };
   $('#fv-del').onclick = () => { if (!id) return; S.fovs = S.fovs.filter(f => f.id != id); S.deleted[id] = Date.now(); id = null; save(); fill(); fovMenu(''); };
   if ($('#fv-chk')) $('#fv-chk').onclick = scaleCheck;
   $('#fv-close').onclick = () => { m.classList.remove('open'); refilter(); };
 }
 function fovMenu(sel2) { const v = sel2 ?? ($('#pl-fov').value || S.prefs.fov || ''); $('#pl-fov').innerHTML = `<option value="">No frame chosen</option>` + S.fovs.map(f => `<option value="${f.id}">${esc(f.name)} ${f.w}° × ${f.h}°</option>`).join(''); $('#pl-fov').value = S.fovs.some(f => f.id == v) ? v : ''; if (sel2 != null && $('#pl-fov').value != (S.prefs.fov || '')) rememberFov(); }
+function applyFovLimits() {
+  const f = fovSel(); if (!f || (f.minAlt == null && f.cap == null)) return;
+  const p = { ...S.prefs }; if (f.cap != null) p.cap = clamp(+f.cap, 30, 90); if (f.minAlt != null) p.minAlt = clamp(+f.minAlt, 0, 60);
+  if (p.cap == S.prefs.cap && p.minAlt == S.prefs.minAlt) return;
+  S.prefs = p; S.prefsAt = Date.now(); save(); $('#pl-cap').value = p.cap; $('#pl-minalt').value = p.minAlt; recompute();
+}
 function rememberFov() { S.prefs = { ...S.prefs, fov: $('#pl-fov').value }; S.prefsAt = Date.now(); save(); }
 
 
